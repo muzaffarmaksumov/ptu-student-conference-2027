@@ -206,6 +206,7 @@ function loadHtml(html, publishedHtml) {
   S.publishedHtml = publishedHtml == null ? null : serializeClean();
   $('#welcome').style.display = 'none';
   render(0); renderPanel(); updateStatus();
+  setTimeout(upgradeBlocks, 50);
 }
 
 /* ---------------- history, drafts, status ---------------- */
@@ -465,6 +466,7 @@ $('#fileImg').addEventListener('change', async e => {
     const w = +s.getAttribute('width');
     both(eid, x => { x.setAttribute('src', url); if (w && s.hasAttribute('height')) x.setAttribute('height', Math.round(w * tmp.naturalHeight / tmp.naturalWidth)); });
     commit(); renderPanel();
+    if (s.classList.contains('banner-img')) setBannerShade(s.closest('section.banner'));
     toast(url.length > 700000 ? 'Image replaced. It is quite large, so the page may load slower.' : 'Image replaced.');
   } catch (err) { toast('Could not read that image: ' + err.message); }
 });
@@ -721,17 +723,21 @@ document.querySelectorAll('form.af').forEach(f => {
 const ICON_CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14zm0-12H5V6h14z"/><rect x="7" y="12" width="5" height="5" fill="currentColor"/></svg>';
 const ICON_CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9v4l3 2M5 3 2 6M19 3l3 3" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const PLACEHOLDER_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="600"><rect width="1600" height="600" fill="#9aa9a0"/><text x="800" y="310" font-family="sans-serif" font-size="44" fill="#fff" text-anchor="middle">Click here, then Replace with a picture</text></svg>');
-const BANNER_CSS = `/* Banner: photo with coloured shape, title, date and button */
-.banner{position:relative;overflow:hidden;min-height:clamp(250px,24vw,340px);display:flex;align-items:center;background:#ccc}
+const BANNER_CSS = `/* Banner: photo with a soft shade in the photo's own colours, title, date and button */
+.banner{position:relative;overflow:hidden;min-height:clamp(260px,24vw,360px);display:flex;align-items:center;background:#33424a}
 .banner-img{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover;max-width:none}
-.banner-wave{position:absolute;inset:0;z-index:1;width:100%;height:100%;pointer-events:none}
-.banner-shape,.banner-shape2{position:absolute;inset:0}
+.banner::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(90deg,rgba(var(--shade,20,34,44),.74) 0%,rgba(var(--shade,20,34,44),.52) 30%,rgba(var(--shade,20,34,44),.14) 55%,rgba(var(--shade,20,34,44),0) 72%),linear-gradient(0deg,rgba(var(--shade,20,34,44),.28) 0%,rgba(var(--shade,20,34,44),0) 45%)}
+.banner.light::before{background:linear-gradient(90deg,rgba(var(--shade,20,34,44),.5) 0%,rgba(var(--shade,20,34,44),.3) 32%,rgba(var(--shade,20,34,44),0) 62%)}
+.banner.none::before,.banner.wave::before{display:none}
+.banner-wave,.banner-shape,.banner-shape2{position:absolute;inset:0;z-index:1;width:100%;height:100%;pointer-events:none;display:none}
+.banner.wave .banner-wave,.banner.wave .banner-shape,.banner.wave .banner-shape2{display:block}
 .banner-shape2{background:var(--mid,#2f7a45);clip-path:polygon(0 0,60% 0,42% 100%,0 100%)}
 .banner-shape{background:var(--green,#033625);clip-path:polygon(0 0,48% 0,30% 100%,0 100%)}
-.banner-text{position:relative;z-index:2;text-shadow:0 1px 3px rgba(0,0,0,.25);padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:min(640px,52%);color:#fff}
-.banner-text h1{color:#fff;font-size:clamp(26px,3.2vw,42px);margin:0}
-.banner-date{color:#fff;font-weight:700;font-size:clamp(16px,1.7vw,21px);margin:12px 0 20px}
-@media (max-width:700px){.banner{background:var(--green,#033625)}.banner-img{opacity:.35}.banner-wave,.banner-shape2{display:none}.banner-shape{clip-path:none;opacity:.6}.banner-text{max-width:none}}`;
+.banner-text{position:relative;z-index:2;flex:0 1 auto;width:min(680px,56%);min-width:min(460px,100%)!important;padding:clamp(28px,4vw,60px) max(5vw,16px);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.3),0 2px 14px rgba(0,0,0,.25)}
+.banner-text h1{color:#fff;font-size:clamp(28px,3.3vw,46px);line-height:1.1;margin:0}
+.banner-date{color:#fff;font-weight:700;font-size:clamp(17px,1.7vw,22px);margin:14px 0 22px;max-width:none}
+.banner-text .btn{text-shadow:none}
+@media (max-width:700px){.banner::before{background:rgba(var(--shade,20,34,44),.55)}.banner.light::before{background:rgba(var(--shade,20,34,44),.4)}.banner-text{width:auto;min-width:0!important}}`;
 const INTRO_CSS = `/* Centred introduction under the banner, key facts in one row */
 .intro{text-align:center;padding-block:clamp(28px,4vw,52px)}
 .intro .wrap{display:flex;flex-direction:column;align-items:center}
@@ -748,6 +754,43 @@ const INTRO_CSS = `/* Centred introduction under the banner, key facts in one ro
 @media (max-width:900px){.intro .facts{grid-template-columns:repeat(2,minmax(0,1fr))}.intro .fact{border-right:0;border-bottom:1px solid var(--line,#dbe9d3)}}
 @media (max-width:520px){.intro .facts{grid-template-columns:minmax(0,1fr)}}`;
 const WAVE_SVG = '<svg class="banner-wave" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H64C56 34 50 70 37 100H0Z" style="fill:var(--mid,#2f7a45)"/><path d="M0 0H52C45 40 37 72 23 100H0Z" style="fill:var(--green,#033625)"/></svg>';
+// Pick a dark tone from the left part of the photo, so the shade looks like part of it.
+async function sampleShade(src) {
+  try {
+    const img = new Image(); img.src = src; await img.decode();
+    const w = 90, h = Math.max(1, Math.round(90 * img.naturalHeight / img.naturalWidth));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const c = cv.getContext('2d'); c.drawImage(img, 0, 0, w, h);
+    const px = c.getImageData(0, 0, Math.round(w * 0.5), h).data;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < px.length; i += 4) { r += px[i]; g += px[i + 1]; b += px[i + 2]; n++; }
+    const k = 0.3;
+    return [r, g, b].map(v => Math.round(v / n * k)).join(',');
+  } catch { return null; }
+}
+async function setBannerShade(banner) {
+  const img = banner && banner.querySelector('.banner-img'); if (!img) return;
+  const src = img.getAttribute('src') || '';
+  if (src.startsWith('data:image/svg')) return;
+  const v = await sampleShade(src); if (!v) return;
+  const eid = banner.getAttribute('data-eid');
+  both(eid, x => x.style.setProperty('--shade', v));
+  commit();
+}
+// Bring blocks made by older editor versions up to date (new styles), keeping all content.
+async function upgradeBlocks() {
+  if (!S.src) return;
+  const map = {'banner-css': BANNER_CSS, 'intro-css': INTRO_CSS, 'blocks-css': BLOCKS_CSS};
+  let changed = false;
+  for (const [id, css] of Object.entries(map)) { const st = S.src.getElementById(id); if (st && st.textContent !== css) { st.textContent = css; changed = true; } }
+  const b = S.src.querySelector('section.banner');
+  if (b) {
+    const t = b.querySelector('.banner-text');
+    if (t && t.style.width && parseFloat(t.style.width) < 420) { for (const p of ['width', 'min-height', 'max-width']) t.style.removeProperty(p); if (!t.getAttribute('style')) t.removeAttribute('style'); changed = true; }
+  }
+  if (changed) { commit(); render(); toast('Updated the banner to the new soft design. Press Publish to put it live.', 5000); }
+  if (b && !b.style.getPropertyValue('--shade')) await setBannerShade(b);
+}
 // One click: rebuild the top of the page like a classic conference site, keeping the user's texts and photo.
 function arrangeTop() {
   const d = S.src, main = d.querySelector('main') || d.body;
@@ -796,6 +839,7 @@ function arrangeTop() {
     stamp(); S.selEid = null;
   });
   render(0);
+  setBannerShade(S.src.querySelector('section.banner'));
   toast(photo ? 'Top arranged with your photo. Click any text to change it.' : 'Top arranged. Click the grey picture, then Replace, to add your photo.', 5000);
 }
 const PLAIN_CSS = `/* Plain look: fewer shadows, smaller corners, flatter colours */
@@ -913,6 +957,10 @@ function elementPanel() {
   if (ph) { const pos = ['mid', 'top', 'left'].find(c => ph.classList.contains(c)) || '';
     h += `<h4>Text on photo</h4><label>Where the text sits</label><select data-phpos="${ph.dataset.eid}">${[['', 'Bottom'], ['mid', 'Middle'], ['top', 'Top'], ['left', 'Left side']].map(([v, l]) => `<option value="${v}" ${pos === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <p class="hint">Drag any text, title or button onto the photo with "✥ Drag to move". To change the photo, click a free part of it.</p>`; }
+  const ban = s.closest('section.banner');
+  if (ban) { const cur = ['light', 'wave', 'none'].find(c => ban.classList.contains(c)) || '';
+    h += `<h4>Photo shading</h4><select data-bannerov="${ban.dataset.eid}">${[['', 'Soft shade in the photo\'s colours'], ['light', 'Very light shade'], ['wave', 'Green wave'], ['none', 'No shade']].map(([v, l]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <p class="hint">The shade keeps the text readable and takes its colour from the photo.</p>`; }
   if (tag === 'SVG') h += `<h4>Picture</h4><p class="hint">This is a drawing made of code. You can swap it for your own photo (JPG or PNG).</p><button class="pri" data-act="swapimg">Replace with a photo from my computer…</button>`;
   if (tag === 'IMG') h += `<label>How the photo fits its box</label><select data-style="object-fit">${[['', 'Normal'], ['cover', 'Fill the box (edges may be cut)'], ['contain', 'Show the whole photo']].map(([v, l]) => `<option value="${v}" ${s.style.objectFit === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   if (!/^(HTML|BODY|HEAD|MAIN|NAV)$/.test(tag) && !s.closest('nav')) h += `<div style="margin-top:10px"><button class="sm" data-act="insertimg">＋ Add a photo below this</button></div>`;
@@ -1192,6 +1240,10 @@ panel.addEventListener('change', e => {
   }
   if (t.dataset.formep) {
     finishEditing(true); setAttr(t.dataset.formep, 'data-endpoint', t.value.trim()); renderPanel(); return;
+  }
+  if (t.dataset.bannerov) {
+    const b = srcEl(t.dataset.bannerov); if (!b) return;
+    structural(() => { b.classList.remove('light', 'wave', 'none'); if (t.value) b.classList.add(t.value); }); return;
   }
   if (t.dataset.phpos) {
     const ph = srcEl(t.dataset.phpos); if (!ph) return;
