@@ -1694,11 +1694,21 @@ async function gh(path, {method = 'GET', body, raw} = {}) {
   if (st.token) headers.Authorization = 'Bearer ' + st.token;
   if (body) headers['Content-Type'] = 'application/json';
   const r = await fetch('https://api.github.com' + path, {method, headers, body: body && JSON.stringify(body), cache: 'no-store'});
+  const txt = await r.text();
   if (!r.ok) {
-    let msg = ''; try { msg = (await r.json()).message; } catch {}
-    const err = new Error(msg || r.statusText); err.status = r.status; throw err;
+    let msg = ''; try { msg = JSON.parse(txt).message; } catch {}
+    const err = new Error(msg || r.statusText); err.status = r.status; err.retry = r.status >= 500 || !msg; throw err;
   }
-  return raw ? r.text() : r.json();
+  if (raw) return txt;
+  try { return JSON.parse(txt); }
+  catch { const err = new Error('GitHub sent back a web page instead of an answer. This is a short hiccup at GitHub or on the network. Wait a minute and press Publish again.'); err.status = r.status; err.retry = true; throw err; }
+}
+// Try a GitHub call again a few times when GitHub has a short hiccup.
+async function ghRetry(path, opts) {
+  for (let i = 0; ; i++) {
+    try { return await gh(path, opts); }
+    catch (err) { if (!(err.retry || err instanceof TypeError) || i >= 2) throw err; await new Promise(r => setTimeout(r, 2500 * (i + 1))); }
+  }
 }
 const repoPath = () => `/repos/${encodeURIComponent(S.settings.owner)}/${encodeURIComponent(S.settings.repo)}`;
 const filePath = () => S.settings.path.split('/').map(encodeURIComponent).join('/');
@@ -1709,6 +1719,7 @@ function explain(err) {
   if (err.status === 409) return 'Someone else published at the same moment. Press Publish again.';
   if (err.status === 422) return 'GitHub refused the change: ' + err.message;
   if (err instanceof TypeError) return 'No connection to GitHub. Check your internet.';
+  if (err.retry) return err.message + ' If it keeps happening, press "⬇ Download index.html" and upload that file on GitHub by hand.';
   return 'GitHub said: ' + err.message;
 }
 function note(id, cls, html) { const el = document.getElementById(id); if (el) el.innerHTML = `<div class="note ${cls}">${html}</div>`; }
@@ -1754,11 +1765,11 @@ async function publish() {
   try {
     const url = `${repoPath()}/contents/${filePath()}`;
     let sha = null;
-    try { sha = (await gh(`${url}?ref=${encodeURIComponent(st.branch)}`)).sha; } catch (err) { if (err.status !== 404) throw err; }
+    try { sha = (await ghRetry(`${url}?ref=${encodeURIComponent(st.branch)}`)).sha; } catch (err) { if (err.status !== 404) throw err; }
     if (S.remoteSha && sha && sha !== S.remoteSha &&
         !confirm('The website was changed somewhere else since you opened it (for example on GitHub). Publishing will replace that version with yours. Continue?')) { note('pubMsg', 'warn', 'Not published. Tip: download a backup, then press "Load latest from GitHub".'); return; }
     const html = serializeClean();
-    const res = await gh(url, {method: 'PUT', body: {message: msg, content: b64(html), branch: st.branch, ...(sha ? {sha} : {})}});
+    const res = await ghRetry(url, {method: 'PUT', body: {message: msg, content: b64(html), branch: st.branch, ...(sha ? {sha} : {})}});
     S.remoteSha = res.content.sha; S.publishedHtml = html;
     localStorage.removeItem(LS.draft); updateStatus();
     const c = $('#commitMsg'); if (c) c.value = '';
