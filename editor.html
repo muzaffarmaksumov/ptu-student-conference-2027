@@ -490,8 +490,8 @@ function writeTeam() {
     sc.textContent = sc.textContent
       .replace(/team\.map\(\(\[n, r\]\) =>/, 'team.map(([n, r, p]) =>')
       .replace('<div class="av" aria-hidden="true">${esc(ini(n))}</div>', '<div class="av" aria-hidden="true">${p ? `<img class="av-photo" src="${p}" alt="">` : esc(ini(n))}</div>');
-    ensureStyle('team-photo-css', '.av{overflow:hidden}.av-photo{width:100%;height:100%;object-fit:cover;display:block}.person .av:has(.av-photo){width:72px;height:72px}');
   }
+  if (S.team.some(t => t[2])) { const o = teamLook(); ensureStyle('team-photo-css', teamCss(o.size, o.shape)); }
 }
 
 /* ---------------- theme ---------------- */
@@ -723,14 +723,81 @@ const ICON_CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" 
 const PLACEHOLDER_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="600"><rect width="1600" height="600" fill="#9aa9a0"/><text x="800" y="310" font-family="sans-serif" font-size="44" fill="#fff" text-anchor="middle">Click here, then Replace with a picture</text></svg>');
 const BANNER_CSS = `/* Banner: photo with coloured shape, title, date and button */
 .banner{position:relative;overflow:hidden;min-height:clamp(250px,24vw,340px);display:flex;align-items:center;background:#ccc}
-.banner-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none}
+.banner-img{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover;max-width:none}
+.banner-wave{position:absolute;inset:0;z-index:1;width:100%;height:100%;pointer-events:none}
 .banner-shape,.banner-shape2{position:absolute;inset:0}
 .banner-shape2{background:var(--mid,#2f7a45);clip-path:polygon(0 0,60% 0,42% 100%,0 100%)}
 .banner-shape{background:var(--green,#033625);clip-path:polygon(0 0,48% 0,30% 100%,0 100%)}
-.banner-text{position:relative;z-index:1;padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:min(680px,62%);color:#fff}
+.banner-text{position:relative;z-index:2;text-shadow:0 1px 3px rgba(0,0,0,.25);padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:min(640px,52%);color:#fff}
 .banner-text h1{color:#fff;font-size:clamp(26px,3.2vw,42px);margin:0}
 .banner-date{color:#fff;font-weight:700;font-size:clamp(16px,1.7vw,21px);margin:12px 0 20px}
-@media (max-width:700px){.banner-shape{clip-path:none;opacity:.85}.banner-shape2{display:none}.banner-text{max-width:none}}`;
+@media (max-width:700px){.banner{background:var(--green,#033625)}.banner-img{opacity:.35}.banner-wave,.banner-shape2{display:none}.banner-shape{clip-path:none;opacity:.6}.banner-text{max-width:none}}`;
+const INTRO_CSS = `/* Centred introduction under the banner, key facts in one row */
+.intro{text-align:center;padding-block:clamp(28px,4vw,52px)}
+.intro .wrap{display:flex;flex-direction:column;align-items:center}
+.intro h2{font-family:inherit;font-weight:400;letter-spacing:0;font-size:clamp(26px,3vw,36px);color:var(--ink,#14291f);margin-bottom:14px}
+.intro-theme{font-weight:700;font-size:clamp(17px,1.6vw,20px);max-width:70ch;margin:0 0 10px}
+.intro-org{font-style:italic;color:var(--soft,#52665b);margin:0 0 20px;max-width:none}
+.intro .lead{max-width:64ch;margin:0 auto 24px}
+.intro .facts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));text-align:left;width:100%;max-width:1100px;padding:0;margin-bottom:24px}
+.intro .fact{grid-template-columns:minmax(0,1fr);align-content:start;gap:2px;border-bottom:0;border-right:1px solid var(--line,#dbe9d3);padding:14px 18px}
+.intro .fact:last-child{border-right:0}
+.intro .ctas{justify-content:center;margin-top:0}
+.nav a.nav-apply{background:var(--red,#b20e12);color:#fff;border-radius:6px;margin-left:8px;padding:8px 18px;min-height:0;align-self:center;border-bottom:0}
+.nav a.nav-apply:hover,.nav a.nav-apply.on{color:#fff;filter:brightness(1.15)}
+@media (max-width:900px){.intro .facts{grid-template-columns:repeat(2,minmax(0,1fr))}.intro .fact{border-right:0;border-bottom:1px solid var(--line,#dbe9d3)}}
+@media (max-width:520px){.intro .facts{grid-template-columns:minmax(0,1fr)}}`;
+const WAVE_SVG = '<svg class="banner-wave" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H64C56 34 50 70 37 100H0Z" style="fill:var(--mid,#2f7a45)"/><path d="M0 0H52C45 40 37 72 23 100H0Z" style="fill:var(--green,#033625)"/></svg>';
+// One click: rebuild the top of the page like a classic conference site, keeping the user's texts and photo.
+function arrangeTop() {
+  const d = S.src, main = d.querySelector('main') || d.body;
+  const hero = d.querySelector('section.hero');
+  const oldBanners = [...d.querySelectorAll('section.banner')];
+  if (!hero && !oldBanners.length) { toast('Could not find the top area of the page.'); return; }
+  const scope = [hero, ...oldBanners].filter(Boolean);
+  const inScope = sel => { for (const r of scope) { const e = r.querySelector(sel); if (e) return e; } return null; };
+  const h1 = inScope('h1');
+  const title = h1 ? h1.innerHTML.trim() : 'PTU International Student Conference 2027';
+  const themeEl = hero && hero.querySelector('.theme');
+  const lead = hero && hero.querySelector('.lead');
+  const facts = d.querySelector('.facts');
+  const ctas = hero && hero.querySelector('.ctas');
+  let photo = '';
+  for (const im of d.querySelectorAll('img.scene, section.banner img.banner-img, section.hero img:not(.logo)')) {
+    const src = im.getAttribute('src') || '';
+    if (src && !src.startsWith('data:image/svg+xml')) { photo = src; break; }
+  }
+  let dates = '';
+  if (facts) for (const f of facts.querySelectorAll('.fact')) if (/date/i.test(f.querySelector('b')?.textContent || '')) dates = (f.querySelector('span')?.textContent || '').trim();
+  dates ||= '22–23 April 2027';
+  const formSec = d.querySelector('form.af')?.closest('section[id]');
+  const target = '#' + (formSec ? formSec.id : 'submission');
+  structural(() => {
+    const free = el => { for (const p of ['position', 'left', 'top', 'z-index', 'width', 'max-width', 'min-height', 'height']) el.style.removeProperty(p); if (!el.getAttribute('style')) el.removeAttribute('style'); };
+    // Leftover photo wrappers outside the hero (from "text on photo") go too.
+    for (const im of d.querySelectorAll('img.scene')) { const ph = im.closest('.ph'); (ph || im).remove(); }
+    for (const el of [lead, facts, ctas]) if (el) { el.remove(); free(el); }
+    if (hero) hero.remove();
+    oldBanners.forEach(b => b.remove());
+    const banner = d.createElement('section');
+    banner.className = 'banner'; banner.id = uniqueId('top'); banner.setAttribute('aria-labelledby', 'banner-h');
+    banner.innerHTML = `<img class="banner-img" src="${esc(photo || PLACEHOLDER_IMG)}" alt="Tashkent">${WAVE_SVG}<div class="banner-text"><h1 id="banner-h">${title}</h1><p class="banner-date">${esc(dates)} · Tashkent, Uzbekistan</p><a class="btn red" href="${target}">Apply</a></div>`;
+    const intro = d.createElement('section');
+    intro.className = 'band intro'; intro.id = uniqueId('about'); intro.setAttribute('aria-labelledby', 'intro-h');
+    intro.innerHTML = `<div class="wrap"><h2 id="intro-h">${title}</h2>${themeEl ? `<p class="intro-theme">“${themeEl.innerHTML.trim()}”</p>` : ''}<p class="intro-org">organized by the Pharmaceutical Technical University (PTU), Tashkent</p></div>`;
+    const wrap = intro.firstElementChild;
+    if (lead) wrap.appendChild(lead);
+    if (facts) wrap.appendChild(facts);
+    if (ctas) { ctas.querySelector('a')?.setAttribute('href', target); wrap.appendChild(ctas); }
+    main.prepend(intro); main.prepend(banner);
+    const nav = d.querySelector('nav');
+    if (nav && !nav.querySelector('.nav-apply')) { const a = d.createElement('a'); a.className = 'nav-apply'; a.href = target; a.textContent = 'Apply'; nav.appendChild(a); }
+    ensureStyle('banner-css', BANNER_CSS); ensureStyle('intro-css', INTRO_CSS);
+    stamp(); S.selEid = null;
+  });
+  render(0);
+  toast(photo ? 'Top arranged with your photo. Click any text to change it.' : 'Top arranged. Click the grey picture, then Replace, to add your photo.', 5000);
+}
 const PLAIN_CSS = `/* Plain look: fewer shadows, smaller corners, flatter colours */
 .hero{background:#fff!important}
 .facts,.panel,.person,.map,.file,.map .lab{box-shadow:none!important;border-radius:6px!important}
@@ -897,7 +964,8 @@ function sectionsPanel() {
   const b = S.src.body, main = b.querySelector('main');
   const items = [...b.children].flatMap(e => e === main ? [...main.children] : [e]).filter(e => !/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(e.tagName));
   const nav = S.src.querySelector('nav');
-  let h = `<h3>Sections of the page</h3><p class="hint">Top to bottom, as visitors see them.</p>`;
+  let h = `<div class="note"><b>Top of the page</b><br>Wide photo with a coloured wave, the conference name, date and Apply button on it, then a centred title below. Keeps your texts and photo.<div style="margin-top:8px"><button class="pri" data-act="arrangetop">✨ Arrange the top like a conference site</button></div></div>
+    <h3>Sections of the page</h3><p class="hint">Top to bottom, as visitors see them.</p>`;
   h += items.map(e => { const eid = e.dataset.eid, movable = e.parentElement === main;
     return `<div class="item ${S.selEid === eid ? 'cur' : ''}"><div class="row"><b class="grow">${esc(nameOf(e))}${e.hidden ? ' <span class="pill">hidden</span>' : ''}</b><button class="sm" data-act="go" data-eid="${eid}">Show me</button></div>
     <div class="row" style="margin-top:6px">${movable ? `<button class="sm" data-act="up" data-eid="${eid}">↑</button><button class="sm" data-act="down" data-eid="${eid}">↓</button>` : ''}
@@ -916,6 +984,22 @@ function sectionsPanel() {
   }
   return anchorsList() + h;
 }
+// Team photos: one size for everyone, set in the Team tab.
+function teamCss(size, shape) {
+  const r = shape === 'circle' ? '50%' : '12px';
+  return `:root{--team-photo:${size}px}
+.av{overflow:hidden}
+.av-photo{width:100%;height:100%;object-fit:cover;object-position:50% 25%;display:block}
+.team:has(.av-photo){grid-template-columns:repeat(auto-fill,minmax(calc(var(--team-photo) + 200px),1fr))}
+.team:has(.av-photo) .av{width:var(--team-photo);height:var(--team-photo);border-radius:${r};font-size:calc(var(--team-photo) / 3.2)}
+.team:has(.av-photo) .person{align-items:center;gap:18px}
+.team:has(.av-photo) .person b{font-size:18px}
+@media (max-width:520px){.team:has(.av-photo){grid-template-columns:minmax(0,1fr)}.team:has(.av-photo) .av{width:min(var(--team-photo),110px);height:min(var(--team-photo),110px)}}`;
+}
+function teamLook() {
+  const t = S.src.getElementById('team-photo-css')?.textContent || '';
+  return {size: +(t.match(/--team-photo:(\d+)px/) || [0, 130])[1], shape: /border-radius:50%/.test(t) ? 'circle' : 'square'};
+}
 function teamPanel() {
   if (!S.team) S.team = readTeam();
   if (!S.team) return '<div class="note">This page has no team list.</div>';
@@ -923,7 +1007,10 @@ function teamPanel() {
     S.team.map(([n, r, ph], i) => `<div class="item"><div class="row">${ph ? `<img src="${esc(ph)}" alt="" style="width:48px;height:48px;border-radius:50%;object-fit:cover">` : ''}<button class="sm" data-act="tphoto" data-i="${i}">📷 ${ph ? 'Change photo' : 'Add photo'}</button>${ph ? `<button class="sm" data-act="tnophoto" data-i="${i}">Remove photo</button>` : ''}</div><label>Name</label><input type="text" data-team="0" data-i="${i}" value="${esc(n)}">
       <label>Role</label><input type="text" data-team="1" data-i="${i}" value="${esc(r)}">
       <div class="row" style="margin-top:6px"><button class="sm" data-act="tup" data-i="${i}">↑</button><button class="sm" data-act="tdown" data-i="${i}">↓</button><button class="sm danger" data-act="tdel" data-i="${i}">🗑 Remove</button></div></div>`).join('') +
-    `<button class="pri" data-act="tadd">＋ Add person</button>`;
+    `<button class="pri" data-act="tadd">＋ Add person</button>` + (S.team.some(t => t[2]) ? (() => { const o = teamLook(); return `<h4>Photo size</h4>
+      <div class="row"><input type="range" min="70" max="220" step="5" value="${o.size}" data-teamsize style="flex:1"><b id="tsizeVal">${o.size}px</b></div>
+      <label>Photo shape</label><select data-teamshape><option value="square" ${o.shape === 'square' ? 'selected' : ''}>Rounded square</option><option value="circle" ${o.shape === 'circle' ? 'selected' : ''}>Circle</option></select>
+      <p class="hint">Every person gets the same size, next to their name and role. On phones photos are a little smaller.</p>`; })() : '');
 }
 function themePanel() {
   const vars = readVars() || [], fonts = readFonts();
@@ -1032,6 +1119,7 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'addsec': addSection(); break;
+    case 'arrangetop': arrangeTop(); break;
     case 'addmenu': {
       const nav = S.src.querySelector('nav'); const last = nav.querySelector('a:last-of-type');
       structural(() => { const a = last ? last.cloneNode(false) : S.src.createElement('a'); a.removeAttribute('data-eid'); a.removeAttribute('class'); a.href = '#top'; a.textContent = 'New link'; nav.appendChild(a); });
@@ -1081,6 +1169,10 @@ panel.addEventListener('input', e => {
   const t = e.target, eid = S.selEid;
   if (t.dataset.style !== undefined && t.type === 'color') setStyle(eid, t.dataset.style, t.value, false);
   if (t.dataset.var) { const f = fdoc(); f && f.documentElement.style.setProperty(t.dataset.var, t.value); panel.querySelectorAll(`[data-var="${t.dataset.var}"]`).forEach(x => { if (x !== t && x.type !== 'color') x.value = t.value; }); }
+  if (t.dataset.teamsize !== undefined) {
+    $('#tsizeVal').textContent = t.value + 'px';
+    const f = fdoc(); f && f.documentElement.style.setProperty('--team-photo', t.value + 'px');
+  }
   if (t.dataset.team !== undefined) {
     S.team[+t.dataset.i][+t.dataset.team] = t.value;
     clearTimeout(liveTimer); liveTimer = setTimeout(() => { writeTeam(); commit(); render(); }, 450);
@@ -1092,6 +1184,11 @@ panel.addEventListener('change', e => {
     const ti = $('#nsTitle'), names = {text: 'New section', two: 'New section', cards: 'New section', photo: 'Welcome to Tashkent', programme: 'Programme', form: 'Submit your abstract', banner: '2nd PTU International Student Conference 2027'};
     if (Object.values(names).includes(ti.value)) ti.value = names[t.value];
     return;
+  }
+  if (t.dataset.teamsize !== undefined || t.dataset.teamshape !== undefined) {
+    const o = teamLook();
+    const size = t.dataset.teamsize !== undefined ? +t.value : o.size, shape = t.dataset.teamshape !== undefined ? t.value : o.shape;
+    structural(() => ensureStyle('team-photo-css', teamCss(size, shape))); return;
   }
   if (t.dataset.formep) {
     finishEditing(true); setAttr(t.dataset.formep, 'data-endpoint', t.value.trim()); renderPanel(); return;
@@ -1140,7 +1237,7 @@ function addSection() {
   const inner = {
     text: `<div class="wrap"><h2 id="${hid}">${tt}</h2><p>Write your text here.</p></div>`,
     two: `<div class="wrap two"><div><h2 id="${hid}">${tt}</h2><p>Write your text here.</p></div><div class="panel"><h3>Side box</h3><p style="margin:0">Short extra information.</p></div></div>`,
-    banner: `<img class="banner-img" src="${PLACEHOLDER_IMG}" alt=""><div class="banner-shape2"></div><div class="banner-shape"></div><div class="banner-text"><h1 id="${hid}">${tt}</h1><p class="banner-date">22–23 April 2027 · Tashkent, Uzbekistan</p><a class="btn red" href="#submission">Apply</a></div>`,
+    banner: `<img class="banner-img" src="${PLACEHOLDER_IMG}" alt="">${WAVE_SVG}<div class="banner-text"><h1 id="${hid}">${tt}</h1><p class="banner-date">22–23 April 2027 · Tashkent, Uzbekistan</p><a class="btn red" href="#submission">Apply</a></div>`,
     photo: `<div class="wrap"><div class="ph mid"><img src="${PLACEHOLDER_IMG}" alt=""><div class="ph-text"><h2 id="${hid}">${tt}</h2><p>Short text on the photo</p></div></div></div>`,
     programme: programmeHtml(tt, hid),
     form: `<div class="wrap"><h2 id="${hid}">${tt}</h2><p>Fill in your details and upload your abstract. Fields marked <span style="color:#c0392b">*</span> are required.</p>${formHtml()}</div>`,
