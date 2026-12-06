@@ -685,38 +685,52 @@ const BLOCKS_CSS = `/* Blocks added with the Website Editor */
 .af-msg.ok{display:block;background:#eaf6e4;color:#1d5a36}
 .af-msg.err{display:block;background:#fdecea;color:#8a1c14}
 @media (max-width:820px){.af-grid,.af-grid.two{grid-template-columns:minmax(0,1fr)}}`;
-const FORM_JS = `/* Abstract form: sends the details and the Word file to the organizers' Google Sheet / Drive */
+const FORM_JS = `/* Abstract form: sends the applicant's details to the organizers.
+   data-endpoint can be: an e-mail address (sent to that inbox via FormSubmit),
+   a Power Automate "When an HTTP request is received" URL, or a Google Apps Script URL.
+   The abstract file itself is uploaded separately (OneDrive "Request files" link). */
 document.querySelectorAll('form.af').forEach(f => {
-  const msg = f.querySelector('.af-msg'), drop = f.querySelector('.af-drop'), fi = drop && drop.querySelector('input[type=file]');
+  const msg = f.querySelector('.af-msg');
   const show = (c, t) => { msg.className = 'af-msg ' + c; msg.textContent = t; };
-  if (fi) fi.addEventListener('change', () => { const file = fi.files[0]; drop.classList.toggle('has', !!file); drop.querySelector('.af-fname').textContent = file ? file.name : ''; });
   f.addEventListener('submit', async e => {
     e.preventDefault();
-    const ep = f.dataset.endpoint;
+    const ep = (f.dataset.endpoint || '').trim();
     if (!ep) return show('err', 'Online submission is not open yet. Please try again later.');
     if (!f.reportValidity()) return;
-    const file = fi && fi.files[0];
-    if (fi && !file) return show('err', 'Please attach your abstract.');
-    if (file && !/\\.(docx?|pdf)$/i.test(file.name)) return show('err', 'Please upload a Word file (.doc or .docx).');
-    if (file && file.size > 5 * 1024 * 1024) return show('err', 'The file is larger than 5 MB.');
-    const fields = [];
+    const fields = [], rec = {};
     for (const el of f.elements) {
       if (!el.name || el.type === 'file' || el.type === 'submit') continue;
-      const lab = (f.querySelector('label[for="' + el.id + '"]') || el.closest('label') || {}).textContent || el.name;
-      fields.push([lab.replace('*', '').trim().slice(0, 80), el.type === 'checkbox' ? (el.checked ? 'Yes' : 'No') : el.value.trim()]);
+      const lab = el.type === 'checkbox' ? 'Confirmed: original work, supervisor agrees' : ((f.querySelector('label[for="' + el.id + '"]') || el.closest('label') || {}).textContent || el.name).replace('*', '').trim().slice(0, 80);
+      const v = el.type === 'checkbox' ? (el.checked ? 'Yes' : 'No') : el.value.trim();
+      fields.push([lab, v]); rec[el.name] = v;
     }
-    const val = n => (f.elements[n] || {}).value || '';
+    const val = n => rec[n] || '';
+    const fname = [val('track'), val('format'), val('lastName').replace(/\\s+/g, '')].join('_') + '.docx';
     const btn = f.querySelector('[type=submit]'), label = btn.textContent;
     btn.disabled = true; btn.textContent = 'Sending…'; show('', '');
     try {
-      const data = file ? await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(file); }) : '';
-      const r = await fetch(ep, {method: 'POST', body: JSON.stringify({fields, track: val('track'), format: val('format'), lastName: val('lastName'), email: val('email'), file: file ? {name: file.name, type: file.type, data} : null})});
-      const res = await r.json();
-      if (!res.ok) throw new Error(res.error || 'error');
-      f.reset(); if (drop) { drop.classList.remove('has'); drop.querySelector('.af-fname').textContent = ''; }
-      show('ok', 'Thank you! Your abstract has been received. You will get a confirmation e-mail.');
+      if (!/^https?:/i.test(ep) || /formsubmit\\.co/i.test(ep)) {
+        const to = ep.replace(/^https?:\\/\\/formsubmit\\.co\\/(ajax\\/)?/i, '');
+        const body = {_subject: 'Conference application: ' + val('lastName') + ' ' + val('firstName') + ' (' + val('track') + ', ' + val('format') + ')', _template: 'table', _captcha: 'false', _replyto: val('email')};
+        fields.forEach(([k, v]) => { body[k] = v; });
+        body['Expected file name'] = fname;
+        body.DATA = 'DATA>>' + JSON.stringify(Object.assign({received: new Date().toISOString(), fileName: fname}, rec)) + '<<DATA';
+        const r = await fetch('https://formsubmit.co/ajax/' + to.replace(/[^\\w.@+-]/g, ''), {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'}, body: JSON.stringify(body)});
+        const res = await r.json();
+        if (!r.ok || String(res.success) !== 'true') throw new Error(res.message || 'error');
+      } else if (/script\\.google/i.test(ep)) {
+        const r = await fetch(ep, {method: 'POST', body: JSON.stringify({fields, track: val('track'), format: val('format'), lastName: val('lastName'), email: val('email'), file: null})});
+        const res = await r.json();
+        if (!res.ok) throw new Error(res.error || 'error');
+      } else {
+        await fetch(ep, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain'}, body: JSON.stringify(Object.assign({received: new Date().toISOString(), fileName: fname}, rec))});
+      }
+      f.reset();
+      show('ok', 'Thank you, your details have been received. Now upload your abstract file, named ' + fname + '.');
+      const up = document.getElementById('upload');
+      if (up) { up.classList.add('go'); const fn = up.querySelector('.fname'); if (fn) fn.textContent = fname; up.scrollIntoView({behavior: 'smooth', block: 'center'}); }
     } catch (err) {
-      show('err', 'Sorry, sending failed. Please try again, or e-mail your abstract to the organizers.');
+      show('err', 'Sorry, sending failed. Please try again, or write to info@pharmatechuni.uz.');
     } finally { btn.disabled = false; btn.textContent = label; }
   });
 });`;
@@ -783,12 +797,13 @@ async function upgradeBlocks() {
   const map = {'banner-css': BANNER_CSS, 'intro-css': INTRO_CSS, 'blocks-css': BLOCKS_CSS};
   let changed = false;
   for (const [id, css] of Object.entries(map)) { const st = S.src.getElementById(id); if (st && st.textContent !== css) { st.textContent = css; changed = true; } }
+  { const fs = S.src.getElementById('abstract-form-js'); if (fs && fs.textContent.trim() !== FORM_JS.trim()) { fs.textContent = '\n' + FORM_JS + '\n'; changed = true; } }
   const b = S.src.querySelector('section.banner');
   if (b) {
     const t = b.querySelector('.banner-text');
     if (t && t.style.width && parseFloat(t.style.width) < 420) { for (const p of ['width', 'min-height', 'max-width']) t.style.removeProperty(p); if (!t.getAttribute('style')) t.removeAttribute('style'); changed = true; }
   }
-  if (changed) { commit(); render(); toast('Updated the banner to the new soft design. Press Publish to put it live.', 5000); }
+  if (changed) { commit(); render(); toast('Updated the page to the newest version of its blocks. Press Publish to put it live.', 5000); }
   if (b && !b.style.getPropertyValue('--shade')) await setBannerShade(b);
 }
 // One click: rebuild the top of the page like a classic conference site, keeping the user's texts and photo.
@@ -950,8 +965,8 @@ function elementPanel() {
   }
   const form = s.closest('form');
   if (form) { const ep = form.getAttribute('data-endpoint') || '';
-    h += `<h4>Where answers go</h4><label>Google Apps Script web app address</label><input type="text" data-formep="${form.dataset.eid}" value="${esc(ep)}" placeholder="https://script.google.com/macros/s/…/exec">
-      <p class="hint">${ep ? '✓ Connected. Answers go to your Google Sheet, files to your Google Drive.' : 'Not connected yet, so visitors see "not open yet". Follow the form setup guide once, then paste the address here and Publish.'}</p>`; }
+    h += `<h4>Where answers go</h4><label>Your PTU e-mail (or a Power Automate address)</label><input type="text" data-formep="${form.dataset.eid}" value="${esc(ep)}" placeholder="name@pharmatechuni.uz">
+      <p class="hint">${!ep ? 'Not connected yet, so visitors see "not open yet". Type your @pharmatechuni.uz e-mail here and Publish. The first application sends you an "Activate" e-mail: click it once.' : /script\.google/i.test(ep) ? 'Answers go to a Google Sheet.' : /^https?:/i.test(ep) && !/formsubmit/i.test(ep) ? '✓ Answers go to your Power Automate flow (Excel / SharePoint).' : '✓ Each application arrives as an e-mail in ' + esc(ep) + '.'}</p>`; }
   if (tag === 'IMG' && !s.closest('.ph')) h += `<div style="margin-top:8px"><button class="sm" data-act="phwrap">🅣 Put text on top of this photo</button></div>`;
   const ph = s.closest('.ph');
   if (ph) { const pos = ['mid', 'top', 'left'].find(c => ph.classList.contains(c)) || '';
