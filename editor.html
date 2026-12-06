@@ -416,6 +416,23 @@ $('#fileImg').addEventListener('change', async e => {
       structural(() => { if (!l) { l = S.src.createElement('link'); l.rel = 'icon'; S.src.head.appendChild(l); } l.href = url; });
       toast('Tab icon replaced.'); return;
     }
+    if (kind === 'swap' || kind === 'insert') {
+      const url = await imageToDataUrl(file);
+      const s = srcEl(eid); if (!s) return;
+      structural(() => {
+        const im = S.src.createElement('img'); im.setAttribute('src', url); im.setAttribute('alt', '');
+        if (kind === 'swap') {
+          if (s.getAttribute('class')) im.setAttribute('class', s.getAttribute('class'));
+          im.setAttribute('style', 'object-fit:cover');
+          s.replaceWith(im);
+        } else {
+          im.setAttribute('style', 'display:block;width:100%;height:auto;border-radius:16px;margin:16px 0');
+          s.after(im);
+        }
+        stamp(); S.selEid = im.getAttribute('data-eid');
+      });
+      toast('Photo added. Press Publish to put it on the live site.'); return;
+    }
     const url = await imageToDataUrl(file);
     const tmp = new Image(); tmp.src = url; await tmp.decode();
     const s = srcEl(eid);
@@ -523,6 +540,10 @@ function elementPanel() {
       <label>Short description (for blind visitors and Google)</label><input type="text" data-attr="alt" value="${esc(s.getAttribute('alt'))}">
       <label>Width in pixels (empty = automatic)</label><input type="number" data-attr="width" value="${esc(s.getAttribute('width'))}">`;
   }
+  if (tag === 'SVG') h += `<h4>Picture</h4><p class="hint">This is a drawing made of code. You can swap it for your own photo (JPG or PNG).</p><button class="pri" data-act="swapimg">Replace with a photo from my computer…</button>`;
+  if (tag === 'IMG') h += `<label>How the photo fits its box</label><select data-style="object-fit">${[['', 'Normal'], ['cover', 'Fill the box (edges may be cut)'], ['contain', 'Show the whole photo']].map(([v, l]) => `<option value="${v}" ${s.style.objectFit === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <label>Height in pixels (empty = automatic)</label><input type="number" data-style="height" data-unit="px" value="${parseFloat(s.style.height) || ''}">`;
+  if (!/^(HTML|BODY|HEAD|MAIN|NAV)$/.test(tag) && !s.closest('nav')) h += `<div style="margin-top:10px"><button class="sm" data-act="insertimg">＋ Add a photo below this</button></div>`;
   const cs = s.style;
   const num = p => parseFloat(cs.getPropertyValue(p)) || '';
   h += `<details ${cs.length ? 'open' : ''}><summary>Style of this item</summary><div class="grid2">
@@ -637,7 +658,7 @@ function publishPanel() {
       <label>GitHub username (or organisation)</label><input type="text" data-set="owner" value="${esc(st.owner)}" placeholder="e.g. ptu-conference">
       <label>Repository name</label><input type="text" data-set="repo" value="${esc(st.repo)}" placeholder="e.g. ptu-student-conference-2027">
       <div class="grid2"><div><label>Branch</label><input type="text" data-set="branch" value="${esc(st.branch)}"></div><div><label>File</label><input type="text" data-set="path" value="${esc(st.path)}"></div></div>
-      <label>Access token (secret, starts with github_pat_)</label><input type="password" data-set="token" value="${esc(st.token)}" autocomplete="off">
+      <label>Access token (secret, starts with github_pat_ or ghp_)</label><input type="password" data-set="token" value="${esc(st.token)}" autocomplete="off">
       <label class="chk"><input type="checkbox" data-set="remember" ${st.remember ? 'checked' : ''}> Remember on this computer</label>
       <label>Own domain (optional)</label><input type="text" data-set="domain" value="${esc(st.domain)}" placeholder="conference.pharmatechuni.uz">
       <div class="row" style="margin-top:8px"><button data-act="test">Check connection</button></div><div id="connMsg"></div>
@@ -669,6 +690,8 @@ document.addEventListener('click', async e => {
     case 'go': { finishEditing(true); S.selEid = eid; render(); renderPanel(); setTimeout(() => fel(eid)?.scrollIntoView({block: 'start'}), 250); break; }
     case 'newtab': finishEditing(true); setAttr(eid, 'target', b.checked ? '_blank' : null); setAttr(eid, 'rel', b.checked ? 'noopener' : null); break;
     case 'imgfile': imgTarget = {eid: S.selEid, kind: 'img'}; $('#fileImg').click(); break;
+    case 'swapimg': imgTarget = {eid: S.selEid, kind: 'swap'}; $('#fileImg').click(); break;
+    case 'insertimg': imgTarget = {eid: S.selEid, kind: 'insert'}; $('#fileImg').click(); break;
     case 'favicon': imgTarget = {kind: 'favicon'}; $('#fileImg').click(); break;
     case 'unstyle': setStyle(S.selEid, b.dataset.prop, ''); renderPanel(); break;
     case 'clearstyle': both(S.selEid, x => x.removeAttribute('style')); commit(); renderPanel(); break;
