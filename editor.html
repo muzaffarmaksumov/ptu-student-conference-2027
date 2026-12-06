@@ -744,7 +744,7 @@ document.querySelectorAll('form.af').forEach(f => {
   f.addEventListener('input', e => { if (e.target.checkValidity && e.target.checkValidity()) e.target.removeAttribute('aria-invalid'); });
   f.addEventListener('change', e => { if (e.target.checkValidity && e.target.checkValidity()) e.target.removeAttribute('aria-invalid'); });
 
-  window.addEventListener('pageshow', () => { const b = f.querySelector('[type=submit]'); if (b && b.disabled) { b.disabled = false; b.textContent = 'Submit'; show('', ''); } });
+  window.addEventListener('pageshow', () => { document.querySelectorAll('.af-wait').forEach(x => x.remove()); const b = f.querySelector('[type=submit]'); if (b && b.disabled) { b.disabled = false; b.textContent = 'Submit'; show('', ''); } });
   f.addEventListener('submit', e => {
     e.preventDefault();
     const to = (f.dataset.endpoint || '').trim().replace(/^https?:\\/\\/formsubmit\\.co\\/(ajax\\/)?/i, '').replace(/[^\\w.@+-]/g, '');
@@ -786,7 +786,7 @@ document.querySelectorAll('form.af').forEach(f => {
       add(label(el), val); rec[el.name] = val;
     }
     add('Abstract file', fname);
-    add('Data', 'DATA>>' + JSON.stringify(rec) + '<<DATA');
+    add('Data (for Excel)', 'DATA>>' + btoa(unescape(encodeURIComponent(JSON.stringify(rec)))) + '<<DATA');
     if (fileIn) {
     const fi = document.createElement('input'); fi.type = 'file'; fi.name = 'attachment';
     try { const dt = new DataTransfer(); dt.items.add(new File([fileIn.files[0]], fname, {type: fileIn.files[0].type})); fi.files = dt.files; }
@@ -796,7 +796,10 @@ document.querySelectorAll('form.af').forEach(f => {
     document.body.appendChild(out);
     const btn = f.querySelector('[type=submit]');
     btn.disabled = true; btn.textContent = 'Sending…';
-    show('info', 'Sending your details and file. Please wait, this can take a few seconds…');
+    show('info', 'Sending your details and file…');
+    const ov = document.createElement('div'); ov.className = 'af-wait'; ov.setAttribute('role', 'status');
+    ov.innerHTML = '<div><span class="af-spin" aria-hidden="true"></span><b>Sending your application…</b><p>Your details and abstract are being delivered. This usually takes 5 to 15 seconds. Please do not close or reload this page.</p></div>';
+    document.body.appendChild(ov);
     out.submit();
   });
 });`;
