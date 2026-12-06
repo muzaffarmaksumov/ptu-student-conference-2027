@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Website Editor</title>
+<style>
+:root{--ui:#111827;--mut:#6b7280;--line:#e5e7eb;--acc:#2563eb;--bg:#eef0f3}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ui);background:var(--bg);display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#fff;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logo{font-weight:800;letter-spacing:-.01em}
+.pill{padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#e5e7eb;white-space:nowrap}
+.pill.dirty{background:#fef3c7;color:#92400e}.pill.ok{background:#dcfce7;color:#166534}
+.sp{flex:1}
+button{font:inherit;border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;color:inherit;line-height:1.2}
+button:hover{background:#f3f4f6}
+button:disabled{opacity:.4;cursor:default}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button.pri:hover{background:#1d4ed8}
+button.danger{color:#b91c1c}
+.seg{display:inline-flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}.seg button:last-child{border-radius:0 8px 8px 0}
+.seg button.on{background:#111827;color:#fff;border-color:#111827}
+.main{flex:1;display:flex;min-height:0}
+.stage{flex:1;display:flex;justify-content:center;overflow:auto;padding:12px;position:relative}
+.fw{width:100%;height:100%;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.15);transition:width .2s;flex:none}
+iframe{border:0;width:100%;height:100%;display:block}
+aside{width:380px;flex:none;background:#fff;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;flex-wrap:wrap;gap:2px;padding:6px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;padding:6px 8px;font-size:13px;border-radius:6px}
+.tabs button.on{background:#eff6ff;color:var(--acc);font-weight:700}
+#panel{flex:1;overflow:auto;padding:14px 14px 40px}
+h3{margin:4px 0 8px;font-size:17px}
+h4{margin:18px 0 6px;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+label{display:block;font-size:12px;color:var(--mut);margin:8px 0 3px}
+label.chk{display:flex;gap:6px;align-items:center;color:var(--ui);font-size:13px}
+input[type=text],input[type=url],input[type=password],input[type=number],textarea,select{width:100%;font:inherit;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;background:#fff}
+input[type=color]{width:44px;height:30px;padding:1px;border:1px solid #d1d5db;border-radius:6px;background:#fff;flex:none}
+textarea{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.row>input[type=text]{flex:1;width:auto}
+.grow{flex:1}
+.item{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:6px}
+.item.cur{border-color:var(--acc);background:#f8fbff}
+.sm{padding:3px 7px;font-size:12px}
+.note{background:#f9fafb;border:1px solid var(--line);border-radius:8px;padding:10px;color:#374151;font-size:13px;margin:8px 0}
+.note.warn{background:#fffbeb;border-color:#fde68a}
+.note.err{background:#fef2f2;border-color:#fecaca;color:#991b1b}
+.note.good{background:#f0fdf4;border-color:#bbf7d0;color:#166534}
+.hint{font-size:12px;color:var(--mut);margin:4px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.crumbs{font-size:12px;color:var(--mut)}
+.crumbs button{font-size:12px;padding:2px 6px}
+.crumbs button.on{border-color:var(--acc);color:var(--acc)}
+.thumb{max-width:100%;max-height:140px;display:block;margin:6px 0;border:1px solid var(--line);border-radius:6px;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px}
+details{border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:12px}
+summary{cursor:pointer;font-weight:600}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;max-width:90vw}
+.toast.show{opacity:1}
+#welcome{position:absolute;inset:0;display:none;place-items:center;padding:20px}
+#welcome .card{background:#fff;border-radius:14px;padding:28px;max-width:460px;box-shadow:0 4px 20px rgba(0,0,0,.12)}
+#banner{display:none;background:#fffbeb;border-bottom:1px solid #fde68a;padding:8px 12px;font-size:13px}
+.hist-item{display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0;font-size:13px}
+.hist-item small{color:var(--mut);display:block}
+kbd{font:11px ui-monospace,monospace;border:1px solid #d1d5db;border-bottom-width:2px;border-radius:4px;padding:0 4px;background:#fff}
+@media (max-width:900px){.main{flex-direction:column}aside{width:auto;height:48vh;border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="logo">✏️ Website Editor</span>
+  <span class="pill" id="status">Loading…</span>
+  <span class="sp"></span>
+  <button id="undoBtn" title="Undo (Ctrl+Z)">↶ Undo</button>
+  <button id="redoBtn" title="Redo (Ctrl+Y)">↷ Redo</button>
+  <span class="seg" id="modeSeg"><button data-mode="edit" class="on">Edit</button><button data-mode="preview">Preview</button></span>
+  <span class="seg" id="devSeg"><button data-dev="100%" class="on" title="Computer">🖥</button><button data-dev="820px" title="Tablet">▭</button><button data-dev="390px" title="Phone">📱</button></span>
+  <button class="pri" id="pubBtn">🚀 Publish</button>
+</div>
+<div id="banner"></div>
+<div class="main">
+  <div class="stage" id="stage">
+    <div class="fw" id="fw"><iframe id="frame" title="Website being edited"></iframe></div>
+    <div id="welcome"><div class="card">
+      <h3>Open your website</h3>
+      <p>Connect to GitHub to load the live site (tab <b>Publish</b>), or open the <code>index.html</code> file from your computer.</p>
+      <div class="row"><button class="pri" data-act="openfile">Open index.html…</button><button data-act="tab" data-tab="publish">Connect to GitHub</button></div>
+    </div></div>
+  </div>
+  <aside>
+    <div class="tabs" id="tabs">
+      <button data-tab="element">Selected</button>
+      <button data-tab="sections">Sections &amp; menu</button>
+      <button data-tab="team">Team</button>
+      <button data-tab="theme">Colours &amp; fonts</button>
+      <button data-tab="page">Page</button>
+      <button data-tab="code">Code</button>
+      <button data-tab="publish">Publish</button>
+    </div>
+    <div id="panel"></div>
+  </aside>
+</div>
+<input type="file" id="fileHtml" accept=".html,.htm,text/html" hidden>
+<input type="file" id="fileImg" accept="image/*" hidden>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* =========================================================
+   Website Editor: one-file visual editor for a one-file site.
+   The page is kept as a DOM ("source"); the preview iframe is
+   rendered from it. Every element carries data-eid so a click
+   in the preview maps back to the source element. data-eid and
+   editor-only attributes are stripped when saving/publishing.
+   ========================================================= */
+const SVGNS = 'http://www.w3.org/2000/svg';
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const frame = $('#frame');
+const fdoc = () => frame.contentDocument;
+const INLINE = new Set('A ABBR B BDI BDO BR CITE CODE DATA DFN EM I KBD MARK Q S SAMP SMALL SPAN STRONG SUB SUP TIME U VAR'.split(' '));
+const TEXTBLOCK = new Set('P H1 H2 H3 H4 H5 H6 LI DT DD TD TH CAPTION FIGCAPTION BLOCKQUOTE ADDRESS LABEL BUTTON LEGEND SUMMARY DIV'.split(' '));
+const UI_ATTRS = ['data-ed-sel', 'data-ed-hover', 'contenteditable', 'spellcheck'];
+const EDIT_CSS = `html{scroll-behavior:auto!important}
+[data-ed-hover]{outline:2px dashed #3b82f6!important;outline-offset:2px;cursor:pointer}
+[data-ed-sel]{outline:3px solid #f59e0b!important;outline-offset:2px}
+[contenteditable=true]{cursor:text}
+[hidden]{display:block!important;opacity:.35!important}
+[hidden]::before{content:"Hidden on the live site";display:block;font:700 12px system-ui;color:#92400e;background:#fef3c7;padding:4px 8px}`;
+const LS = {settings: 'siteEditor.settings', token: 'siteEditor.token', draft: 'siteEditor.draft'};
+
+const S = {
+  src: null, eidMax: 0, hist: [], hi: -1, selEid: null, generated: false, editing: null,
+  mode: 'edit', tab: 'element', typingTimer: null, publishedHtml: null, remoteSha: null,
+  settings: loadSettings(), team: null, draftWarned: false
+};
+
+/* ---------------- helpers ---------------- */
+function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), ms); }
+function loadSettings() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(LS.settings) || '{}'); } catch {}
+  s.token = localStorage.getItem(LS.token) || sessionStorage.getItem(LS.token) || '';
+  s.branch ||= 'main'; s.path ||= 'index.html';
+  if (s.remember === undefined) s.remember = true;
+  // Guess the repository when the editor itself is served from GitHub Pages.
+  if (!s.owner && location.hostname.endsWith('.github.io')) {
+    s.owner = location.hostname.split('.')[0];
+    const seg = location.pathname.split('/').filter(Boolean);
+    s.repo = seg.length > 1 ? seg[0] : location.hostname;
+  }
+  return s;
+}
+function saveSettings() {
+  const {token, ...rest} = S.settings;
+  localStorage.setItem(LS.settings, JSON.stringify(rest));
+  localStorage.removeItem(LS.token); sessionStorage.removeItem(LS.token);
+  if (token) (S.settings.remember ? localStorage : sessionStorage).setItem(LS.token, token);
+}
+function liveUrl() {
+  const {owner, repo, domain} = S.settings;
+  if (domain) return 'https://' + domain.replace(/^https?:\/\//, '').replace(/\/+$/, '') + '/';
+  if (!owner || !repo) return '';
+  return repo.toLowerCase() === (owner + '.github.io').toLowerCase() ? `https://${owner}.github.io/` : `https://${owner}.github.io/${repo}/`;
+}
+function rgbToHex(c) {
+  if (!c) return '';
+  if (/^#[0-9a-f]{6}$/i.test(c)) return c.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(c)) return '#' + [...c.slice(1)].map(x => x + x).join('').toLowerCase();
+  const m = c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  return m ? '#' + [m[1], m[2], m[3]].map(n => (+n).toString(16).padStart(2, '0')).join('') : '';
+}
+function slug(t) { return (t || 'section').toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').slice(0, 40) || 'section'; }
+function uniqueId(base) { let id = base, n = 2; while (S.src.getElementById(id)) id = base + '-' + n++; return id; }
+
+/* ---------------- source document ---------------- */
+function parse(html) {
+  const d = new DOMParser().parseFromString(html, 'text/html');
+  d.querySelectorAll('[data-eid]').forEach(e => { S.eidMax = Math.max(S.eidMax, +e.getAttribute('data-eid') || 0); });
+  return d;
+}
+function stamp() { S.src.querySelectorAll('*').forEach(e => { if (!e.hasAttribute('data-eid')) e.setAttribute('data-eid', ++S.eidMax); }); }
+function stripUi(root) { for (const e of [root, ...root.querySelectorAll('*')]) for (const a of UI_ATTRS) e.removeAttribute(a); }
+function stripAll(root) { stripUi(root); for (const e of [root, ...root.querySelectorAll('[data-eid]')]) e.removeAttribute('data-eid'); }
+function serializeClean() {
+  const c = S.src.documentElement.cloneNode(true); stripAll(c);
+  return '<!DOCTYPE html>\n' + c.outerHTML + '\n';
+}
+const srcEl = eid => eid && S.src.querySelector(`[data-eid="${eid}"]`);
+const fel = eid => eid && fdoc()?.querySelector(`[data-eid="${eid}"]`);
+
+function loadHtml(html, publishedHtml) {
+  S.src = parse(html); stamp();
+  S.hist = [S.src.documentElement.outerHTML]; S.hi = 0;
+  S.selEid = null; S.editing = null; S.team = null;
+  S.publishedHtml = publishedHtml == null ? null : serializeClean();
+  $('#welcome').style.display = 'none';
+  render(0); renderPanel(); updateStatus();
+}
+
+/* ---------------- history, drafts, status ---------------- */
+function commit() {
+  if (!S.src) return;
+  const snap = S.src.documentElement.outerHTML;
+  if (snap === S.hist[S.hi]) return;
+  S.hist = S.hist.slice(0, S.hi + 1); S.hist.push(snap);
+  if (S.hist.length > 80) S.hist.shift();
+  S.hi = S.hist.length - 1;
+  saveDraft(); updateStatus();
+}
+function restore(i) {
+  finishEditing(true);
+  S.hi = i; S.src = parse('<!DOCTYPE html>' + S.hist[i]); S.team = null;
+  if (S.selEid && !srcEl(S.selEid)) S.selEid = null;
+  render(); renderPanel(); saveDraft(); updateStatus();
+}
+const undo = () => { if (S.hi > 0) restore(S.hi - 1); };
+const redo = () => { if (S.hi < S.hist.length - 1) restore(S.hi + 1); };
+function isDirty() { return S.src && serializeClean() !== S.publishedHtml; }
+function saveDraft() {
+  if (!S.src) return;
+  const html = serializeClean();
+  if (html === S.publishedHtml) { localStorage.removeItem(LS.draft); return; }
+  try { localStorage.setItem(LS.draft, JSON.stringify({html, baseSha: S.remoteSha, time: Date.now()})); }
+  catch { if (!S.draftWarned) { S.draftWarned = true; toast('Too big to auto-save in the browser. Publish or download to keep your work.', 5000); } }
+}
+function updateStatus() {
+  const st = $('#status');
+  if (!S.src) { st.className = 'pill'; st.textContent = 'Nothing open'; }
+  else if (isDirty()) { st.className = 'pill dirty'; st.textContent = '● Unpublished changes'; }
+  else { st.className = 'pill ok'; st.textContent = '✓ Same as live site'; }
+  $('#undoBtn').disabled = S.hi <= 0;
+  $('#redoBtn').disabled = S.hi >= S.hist.length - 1;
+}
+
+/* ---------------- preview frame ---------------- */
+function render(scrollY) {
+  if (!S.src) return;
+  let y = scrollY;
+  if (y === undefined) { try { y = frame.contentWindow.scrollY; } catch { y = 0; } }
+  S.editing = null;
+  const c = S.src.documentElement.cloneNode(true);
+  const st = S.src.createElement('style'); st.setAttribute('data-ed', '');
+  st.textContent = S.mode === 'edit' ? EDIT_CSS : 'html{scroll-behavior:auto!important}';
+  (c.querySelector('head') || c).appendChild(st);
+  frame.onload = () => {
+    setupFrame();
+    const go = () => { try { frame.contentWindow.scrollTo({top: y, behavior: 'instant'}); } catch {} };
+    go(); setTimeout(go, 120); setTimeout(go, 450);
+  };
+  frame.srcdoc = '<!DOCTYPE html>\n' + c.outerHTML;
+}
+
+function directText(el) { return [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()); }
+function isTextEditable(el) {
+  if (!el || el.nodeType !== 1 || el.namespaceURI === SVGNS) return false;
+  const t = el.tagName;
+  if (t === 'BR' || !(TEXTBLOCK.has(t) || INLINE.has(t))) return false;
+  const kids = el.querySelectorAll('*');
+  for (const k of kids) if (!INLINE.has(k.tagName)) return false;
+  return el.textContent.trim().length > 0 || kids.length === 0;
+}
+// Which element does a click on `target` mean?
+function pick(target) {
+  let el = target.nodeType === 1 ? target : target.parentElement;
+  if (!el) return {};
+  const svg = el.closest('svg'); if (svg) el = svg;
+  let generated = false;
+  while (el && !el.hasAttribute('data-eid')) { el = el.parentElement; generated = true; }
+  while (el && el.parentElement && INLINE.has(el.tagName) && directText(el.parentElement) && isTextEditable(el.parentElement)) el = el.parentElement;
+  return {el, generated};
+}
+
+function setupFrame() {
+  const d = fdoc(); if (!d) return;
+  if (S.mode !== 'edit') return;
+  let hover = null;
+  const setHover = el => { if (hover) hover.removeAttribute('data-ed-hover'); hover = el; if (el && el !== d.body && el !== d.documentElement) el.setAttribute('data-ed-hover', ''); };
+  d.addEventListener('mouseover', e => setHover(pick(e.target).el), true);
+  d.addEventListener('mouseleave', () => setHover(null), true);
+  d.documentElement.addEventListener('mouseleave', () => setHover(null));
+  d.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    if (S.editing && S.editing.contains(e.target)) return;
+    const {el, generated} = pick(e.target);
+    if (!el || el === S.editing) return;
+    select(el, generated);
+  }, true);
+  d.addEventListener('click', e => { e.preventDefault(); }, true);
+  d.addEventListener('submit', e => e.preventDefault(), true);
+  d.addEventListener('input', e => { if (S.editing && S.editing.contains(e.target)) scheduleSync(); }, true);
+  d.addEventListener('keydown', e => {
+    if (S.editing) {
+      if (e.key === 'Enter') { e.preventDefault(); d.execCommand('insertLineBreak'); }
+      else if (e.key === 'Escape') { select(null); }
+      return;
+    }
+    globalKeys(e);
+  }, true);
+  d.addEventListener('paste', e => {
+    if (!S.editing) return;
+    e.preventDefault();
+    d.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\r\n?/g, '\n'));
+  }, true);
+  if (S.selEid) { const el = fel(S.selEid); if (el) markSel(el); else S.selEid = null; }
+}
+function markSel(el) {
+  el.setAttribute('data-ed-sel', '');
+  if (isTextEditable(el)) { el.contentEditable = 'true'; el.spellcheck = true; S.editing = el; }
+}
+function select(el, generated) {
+  const eid = el && el.getAttribute('data-eid');
+  if (finishEditing()) { S.selEid = eid; S.generated = !!generated; renderPanel(); return; }
+  const d = fdoc();
+  d?.querySelectorAll('[data-ed-sel]').forEach(x => x.removeAttribute('data-ed-sel'));
+  if (!el || el === d.body || el === d.documentElement) { S.selEid = null; S.generated = false; if (S.tab === 'element') renderPanel(); return; }
+  S.selEid = eid; S.generated = !!generated;
+  markSel(el);
+  if (S.tab === 'sections' && el.closest('section,header,footer,nav') === el) renderPanel(); else setTab('element');
+}
+function syncNow() {
+  const el = S.editing; if (!el) return;
+  const s = srcEl(el.getAttribute('data-eid')); if (!s) return;
+  const c = el.cloneNode(true); stripUi(c);
+  const tw = c.ownerDocument.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+  for (let n; (n = tw.nextNode());) if (n.data.includes('\u00a0')) n.data = n.data.replace(/\u00a0(?= )|(?<= )\u00a0|(?<=\S)\u00a0(?=\S)/g, ' ');
+  s.innerHTML = c.innerHTML;
+}
+function scheduleSync() {
+  clearTimeout(S.typingTimer);
+  $('#status').className = 'pill dirty'; $('#status').textContent = '● Unpublished changes';
+  S.typingTimer = setTimeout(() => { syncNow(); commit(); }, 500);
+}
+// Stop text editing. Returns true when the preview had to be re-rendered.
+function finishEditing(noRender) {
+  const el = S.editing; if (!el) return false;
+  clearTimeout(S.typingTimer);
+  syncNow();
+  el.removeAttribute('contenteditable'); el.removeAttribute('spellcheck');
+  S.editing = null;
+  commit();
+  if (!noRender && el.querySelector('*:not([data-eid])')) { stamp(); commit(); render(); return true; }
+  return false;
+}
+
+/* ---------------- edits on elements ---------------- */
+function both(eid, fn) { const s = srcEl(eid), f = fel(eid); if (s) fn(s); if (f) fn(f); }
+function setAttr(eid, name, val) {
+  both(eid, e => { if (val === null || val === '') e.removeAttribute(name); else e.setAttribute(name, val); });
+  commit();
+}
+function setStyle(eid, prop, val, doCommit = true) {
+  both(eid, e => {
+    if (val === '' || val == null) e.style.removeProperty(prop); else e.style.setProperty(prop, val);
+    if (!e.getAttribute('style')) e.removeAttribute('style');
+  });
+  if (doCommit) commit();
+}
+function structural(fn) {
+  finishEditing(true);
+  fn(); stamp(); commit(); render(); renderPanel();
+}
+function renameIds(root) {
+  const map = {};
+  for (const e of [root, ...root.querySelectorAll('[id]')]) {
+    if (!e.id) continue;
+    const n = uniqueId(e.id.replace(/-\d+$/, '')); map[e.id] = n; e.id = n;
+  }
+  for (const e of [root, ...root.querySelectorAll('*')]) for (const a of ['aria-labelledby', 'aria-describedby', 'for']) {
+    const v = e.getAttribute(a); if (v && map[v]) e.setAttribute(a, map[v]);
+  }
+}
+const ACTIONS = {
+  up(eid) { const s = srcEl(eid); if (s?.previousElementSibling) structural(() => s.parentNode.insertBefore(s, s.previousElementSibling)); },
+  down(eid) { const s = srcEl(eid); if (s?.nextElementSibling) structural(() => s.parentNode.insertBefore(s.nextElementSibling, s)); },
+  dup(eid) {
+    const s = srcEl(eid); if (!s) return;
+    structural(() => {
+      const c = s.cloneNode(true);
+      for (const e of [c, ...c.querySelectorAll('[data-eid]')]) e.removeAttribute('data-eid');
+      renameIds(c); s.after(c); stamp(); S.selEid = c.getAttribute('data-eid');
+    });
+    toast('Copied. Now edit the copy.');
+  },
+  hide(eid) { const s = srcEl(eid); if (s) structural(() => { s.hidden = !s.hidden; }); },
+  del(eid) {
+    const s = srcEl(eid); if (!s) return;
+    structural(() => { s.remove(); if (S.selEid === eid) S.selEid = null; });
+    toast('Deleted. Press Undo if that was a mistake.');
+  }
+};
+
+/* ---------------- images ---------------- */
+function readFile(file) { return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); }); }
+async function imageToDataUrl(file, maxDim = 1600) {
+  const raw = await readFile(file);
+  if (/svg|gif/.test(file.type) || file.size < 250000) return raw;
+  const img = new Image(); img.src = raw; await img.decode();
+  const k = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+  cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  const out = cv.toDataURL('image/webp', 0.86);
+  return out.length < raw.length ? out : raw;
+}
+let imgTarget = null;
+$('#fileImg').addEventListener('change', async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file || !imgTarget) return;
+  const {eid, kind} = imgTarget;
+  try {
+    if (kind === 'favicon') {
+      const url = await imageToDataUrl(file, 128);
+      let l = S.src.querySelector('link[rel~="icon"]');
+      structural(() => { if (!l) { l = S.src.createElement('link'); l.rel = 'icon'; S.src.head.appendChild(l); } l.href = url; });
+      toast('Tab icon replaced.'); return;
+    }
+    const url = await imageToDataUrl(file);
+    const tmp = new Image(); tmp.src = url; await tmp.decode();
+    const s = srcEl(eid);
+    const w = +s.getAttribute('width');
+    both(eid, x => { x.setAttribute('src', url); if (w && s.hasAttribute('height')) x.setAttribute('height', Math.round(w * tmp.naturalHeight / tmp.naturalWidth)); });
+    commit(); renderPanel();
+    toast(url.length > 700000 ? 'Image replaced. It is quite large, so the page may load slower.' : 'Image replaced.');
+  } catch (err) { toast('Could not read that image: ' + err.message); }
+});
+
+/* ---------------- team list (const team = [...] in the page script) ---------------- */
+const TEAM_RE = /(const\s+team\s*=\s*\[)([\s\S]*?)(\]\s*;)/;
+function teamScript() { return [...S.src.querySelectorAll('script')].find(s => TEAM_RE.test(s.textContent)); }
+function readTeam() {
+  const sc = teamScript(); if (!sc) return null;
+  const body = sc.textContent.match(TEAM_RE)[2];
+  const out = []; const re = /\[\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1\s*,\s*(['"`])((?:\\.|(?!\3)[^\\])*)\3\s*\]/g;
+  const un = s => s.replace(/\\x3c/g, '<').replace(/\\(.)/g, '$1');
+  let m; while ((m = re.exec(body))) out.push([un(m[2]), un(m[4])]);
+  return out;
+}
+function writeTeam() {
+  const sc = teamScript(); if (!sc) return;
+  const q = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/</g, '\\x3c').replace(/\n/g, ' ');
+  const body = '\n' + S.team.map(([n, r]) => `    ['${q(n)}', '${q(r)}']`).join(',\n') + '\n  ';
+  sc.textContent = sc.textContent.replace(TEAM_RE, (_, a, __, c) => a + body + c);
+}
+
+/* ---------------- theme ---------------- */
+const VAR_NAMES = {'--bg': 'Page background', '--ink': 'Main text', '--soft': 'Muted text', '--green': 'Main colour (headings, buttons)', '--mid': 'Second colour', '--leaf': 'Accent (lines, outlines)', '--tint': 'Tinted section background', '--card': 'Card background', '--line': 'Lines and borders', '--red': 'Highlight (dates, main button)', '--rose': 'Light highlight background'};
+const FONTS = {'Sora': '400;600;700;800', 'Source Sans 3': '400;600;700;800', 'Inter': '400;600;700;800', 'Roboto': '400;500;700;900', 'Open Sans': '400;600;700;800', 'Lato': '400;700;900', 'Montserrat': '400;600;700;800', 'Poppins': '400;600;700;800', 'Nunito': '400;600;700;800', 'Raleway': '400;600;700;800', 'Work Sans': '400;600;700;800', 'DM Sans': '400;600;700;800', 'Manrope': '400;600;700;800', 'Rubik': '400;600;700;800', 'Noto Sans': '400;600;700;800', 'PT Sans': '400;700', 'Merriweather': '400;700;900', 'Playfair Display': '400;600;700;800', 'Lora': '400;600;700', 'PT Serif': '400;700'};
+function mainStyle() { return [...S.src.querySelectorAll('style')].find(s => /:root\s*\{/.test(s.textContent)) || S.src.querySelector('style:not(#custom-css)'); }
+function readVars() {
+  const st = mainStyle(); const m = st && st.textContent.match(/:root\s*\{([^}]*)\}/); if (!m) return null;
+  return m[1].split(';').map(d => d.trim()).filter(Boolean).map(d => { const i = d.indexOf(':'); return [d.slice(0, i).trim(), d.slice(i + 1).trim()]; });
+}
+function writeVar(name, val) {
+  const st = mainStyle(); const vars = readVars(); if (!vars) return;
+  for (const v of vars) if (v[0] === name) v[1] = val;
+  st.textContent = st.textContent.replace(/:root\s*\{[^}]*\}/, ':root{' + vars.map(v => v.join(':')).join(';') + '}');
+}
+function fontLink() { return S.src.querySelector('link[href*="fonts.googleapis.com/css"]'); }
+function readFonts() {
+  const l = fontLink(); if (!l) return null;
+  const fam = new URL(l.getAttribute('href')).searchParams.getAll('family').map(f => f.split(':')[0]);
+  return {heading: fam[0], body: fam[1] || fam[0]};
+}
+function setFont(role, name) {
+  const cur = readFonts(); if (!cur || !name || cur[role] === name) return;
+  const old = cur[role];
+  const re = new RegExp(`(^|[\\s:,])(["']?)${old.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\2(?=\\s*[,;}!])`, 'g');
+  structural(() => {
+    for (const st of S.src.querySelectorAll('style')) st.textContent = st.textContent.replace(re, `$1"${name}"`);
+    const next = {...cur, [role]: name};
+    const fams = [...new Set([next.heading, next.body])].map(f => 'family=' + f.replace(/ /g, '+') + ':wght@' + (FONTS[f] || '400;700'));
+    fontLink().setAttribute('href', 'https://fonts.googleapis.com/css2?' + fams.join('&') + '&display=swap');
+  });
+}
+
+/* ---------------- panels ---------------- */
+function setTab(t) { if (t !== 'element') finishEditing(); S.tab = t; renderPanel(); }
+function anchorsList() { return `<datalist id="anchors">${[...S.src.querySelectorAll('[id]')].filter(e => /^(SECTION|HEADER|FOOTER|MAIN|DIV|H2)$/.test(e.tagName)).map(e => `<option value="#${esc(e.id)}">`).join('')}</datalist>`; }
+function nameOf(e) {
+  const N = {H1: 'Main title', H2: 'Section title', H3: 'Heading', H4: 'Heading', P: 'Paragraph', LI: 'List item', UL: 'List', OL: 'List', A: 'Link', IMG: 'Image', SECTION: 'Section', HEADER: 'Top bar', FOOTER: 'Footer', NAV: 'Menu', SPAN: 'Text', B: 'Bold text', STRONG: 'Bold text', TIME: 'Date', ADDRESS: 'Address', DIV: 'Box', svg: 'Drawing', MAIN: 'Page content', CODE: 'Code text', EM: 'Italic', I: 'Italic', BUTTON: 'Button'};
+  let n = N[e.tagName] || e.tagName.toLowerCase();
+  if (e.tagName === 'A' && /\bbtn\b/.test(e.className)) n = 'Button';
+  if (/^(SECTION|HEADER|FOOTER)$/.test(e.tagName)) { const t = e.querySelector('h1,h2'); if (t) n += ': ' + t.textContent.trim().slice(0, 28); }
+  return n;
+}
+function renderPanel() {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
+  const p = $('#panel');
+  if (!S.src && S.tab !== 'publish') { p.innerHTML = '<div class="note">Open the website first (see the middle of the screen).</div>'; return; }
+  p.innerHTML = ({element: elementPanel, sections: sectionsPanel, team: teamPanel, theme: themePanel, page: pagePanel, code: codePanel, publish: publishPanel}[S.tab])();
+  if (S.tab === 'code') $('#codeArea').value = serializeClean();
+}
+
+function elementPanel() {
+  const s = srcEl(S.selEid);
+  if (!s) return `<h3>Click anything on the page</h3>
+    <div class="note"><b>Text</b>: click it and type, right on the page.<br><b>Pictures, links, buttons</b>: click, then change them here.<br><b>Whole sections</b>: tab <i>Sections &amp; menu</i>.<br><b>Colours and fonts</b>: tab <i>Colours &amp; fonts</i>.<br><br>When you are happy, press <b>🚀 Publish</b>. The live website updates within about a minute.</div>
+    <p class="hint">Shortcuts: <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Ctrl</kbd>+<kbd>B</kbd> bold · <kbd>Esc</kbd> stop editing</p>`;
+  const f = fel(S.selEid), tag = s.tagName.toUpperCase(), eid = S.selEid;
+  const chain = []; for (let e = s; e && !/^(BODY|HTML)$/i.test(e.tagName); e = e.parentElement) chain.unshift(e);
+  let h = `<div class="crumbs row">${chain.slice(-4).map(e => `<button data-act="sel" data-eid="${e.dataset.eid}" class="${e === s ? 'on' : ''}">${esc(nameOf(e))}</button>`).join('›')}</div>
+    <h3>${esc(nameOf(s))}</h3>`;
+  if (S.generated) h += `<div class="note">The cards here are filled in automatically. Change them in the <button class="sm" data-act="tab" data-tab="team">Team</button> tab.</div>`;
+  if (f && isTextEditable(f)) h += `<h4>Text</h4><p class="hint">Type directly on the page. <kbd>Enter</kbd> makes a new line. Select words, then:</p>
+    <div class="row"><button class="sm" data-cmd="bold"><b>B</b> Bold</button><button class="sm" data-cmd="italic"><i>I</i> Italic</button><button class="sm" data-cmd="underline"><u>U</u></button><button class="sm" data-cmd="createLink">🔗 Make link</button><button class="sm" data-cmd="unlink">Remove link</button><button class="sm" data-cmd="removeFormat">Plain</button></div>`;
+  if (tag === 'A') {
+    const blank = s.getAttribute('target') === '_blank';
+    h += `<h4>Link</h4><label>Where it goes</label><input type="text" data-attr="href" list="anchors" value="${esc(s.getAttribute('href'))}">
+      <p class="hint">A web address (https://…), an e-mail (mailto:name@mail.uz) or a section of this page (#contact).</p>
+      <label class="chk"><input type="checkbox" data-act="newtab" ${blank ? 'checked' : ''}> Open in a new tab</label>`;
+  } else if (s.querySelector('a')) {
+    h += `<h4>Links in this text</h4>` + [...s.querySelectorAll('a')].map(a => `<div class="item"><b>${esc(a.textContent.trim().slice(0, 40))}</b>
+      <div class="row" style="margin-top:4px"><input type="text" data-linkattr="href" data-eid="${a.dataset.eid}" list="anchors" value="${esc(a.getAttribute('href'))}"></div>
+      <label class="chk"><input type="checkbox" data-act="newtab" data-eid="${a.dataset.eid}" ${a.getAttribute('target') === '_blank' ? 'checked' : ''}> Open in a new tab</label></div>`).join('');
+  } else if (s.closest('a')) h += `<div class="note">This is inside a link. <button class="sm" data-act="sel" data-eid="${s.closest('a').dataset.eid}">Change the link</button></div>`;
+  if (tag === 'IMG') {
+    const src = s.getAttribute('src') || '';
+    h += `<h4>Picture</h4><img class="thumb" src="${esc(src)}" alt="">
+      <button class="pri" data-act="imgfile">Replace with a picture from my computer…</button>
+      <label>…or the web address of a picture</label><input type="text" data-attr="src" value="${src.startsWith('data:') ? '' : esc(src)}" placeholder="${src.startsWith('data:') ? 'Picture is stored inside the page' : 'https://…'}">
+      <label>Short description (for blind visitors and Google)</label><input type="text" data-attr="alt" value="${esc(s.getAttribute('alt'))}">
+      <label>Width in pixels (empty = automatic)</label><input type="number" data-attr="width" value="${esc(s.getAttribute('width'))}">`;
+  }
+  const cs = s.style;
+  const num = p => parseFloat(cs.getPropertyValue(p)) || '';
+  h += `<details ${cs.length ? 'open' : ''}><summary>Style of this item</summary><div class="grid2">
+    <div><label>Text colour</label><div class="row"><input type="color" data-style="color" value="${rgbToHex(cs.color) || '#000000'}"><button class="sm" data-act="unstyle" data-prop="color">none</button></div></div>
+    <div><label>Background</label><div class="row"><input type="color" data-style="background-color" value="${rgbToHex(cs.backgroundColor) || '#ffffff'}"><button class="sm" data-act="unstyle" data-prop="background-color">none</button></div></div>
+    <div><label>Text size (px)</label><input type="number" data-style="font-size" data-unit="px" value="${num('font-size')}"></div>
+    <div><label>Align</label><select data-style="text-align">${['', 'left', 'center', 'right'].map(v => `<option value="${v}" ${cs.textAlign === v ? 'selected' : ''}>${v || 'normal'}</option>`).join('')}</select></div>
+    <div><label>Space above (px)</label><input type="number" data-style="margin-top" data-unit="px" value="${num('margin-top')}"></div>
+    <div><label>Space below (px)</label><input type="number" data-style="margin-bottom" data-unit="px" value="${num('margin-bottom')}"></div>
+    <div><label>Inner space (px)</label><input type="number" data-style="padding" data-unit="px" value="${num('padding')}"></div>
+    <div><label>Round corners (px)</label><input type="number" data-style="border-radius" data-unit="px" value="${num('border-radius')}"></div>
+    </div><button class="sm" data-act="clearstyle" style="margin-top:8px">Reset style</button></details>`;
+  const unit = repeatUnit(s);
+  if (unit) { const u = unit.dataset.eid, un = nameOf(unit).toLowerCase();
+    h += `<div class="note">This is part of a ${esc(un)}. Whole ${esc(un)}:<div class="row" style="margin-top:6px"><button class="sm" data-act="dup" data-eid="${u}">⧉ Add a copy</button><button class="sm" data-act="up" data-eid="${u}">↑</button><button class="sm" data-act="down" data-eid="${u}">↓</button><button class="sm danger" data-act="del" data-eid="${u}">🗑 Delete</button><button class="sm" data-act="sel" data-eid="${u}">Select it</button></div></div>`; }
+  h += `<h4>Arrange this item</h4><div class="row">
+    <button class="sm" data-act="up" data-eid="${eid}">↑ Up</button><button class="sm" data-act="down" data-eid="${eid}">↓ Down</button>
+    <button class="sm" data-act="dup" data-eid="${eid}">⧉ Duplicate</button><button class="sm" data-act="hide" data-eid="${eid}">${s.hidden ? '👁 Show' : '🙈 Hide'}</button>
+    <button class="sm danger" data-act="del" data-eid="${eid}">🗑 Delete</button></div>
+    <p class="hint">Tip: to add one more list item, date or card, duplicate an existing one and change its text.</p>`;
+  const attrs = [...s.attributes].filter(a => a.name !== 'data-eid' && !UI_ATTRS.includes(a.name));
+  h += `<details><summary>Advanced: attributes and HTML</summary>
+    ${attrs.map(a => `<div class="row" style="margin:4px 0"><code style="width:90px;overflow:hidden">${esc(a.name)}</code>${a.value.startsWith('data:') ? '<span class="grow hint">(stored file)</span>' : `<input type="text" data-attr="${esc(a.name)}" value="${esc(a.value)}">`}<button class="sm" data-act="rmattr" data-name="${esc(a.name)}">×</button></div>`).join('')}
+    <div class="row" style="margin-top:6px"><input type="text" id="naName" placeholder="name" style="width:90px;flex:none"><input type="text" id="naVal" placeholder="value"><button class="sm" data-act="addattr">Add</button></div>
+    <label>HTML of this item</label><textarea id="elHtml" rows="9">${esc(cleanOuter(s))}</textarea>
+    <button class="sm" data-act="applyhtml">Apply HTML</button></details>`;
+  return anchorsList() + h;
+}
+// Nearest ancestor that is one of several look-alike items (list row, card, person…).
+function repeatUnit(s) {
+  for (let e = s.parentElement; e && !/^(BODY|MAIN|HTML)$/.test(e.tagName); e = e.parentElement) {
+    const p = e.parentElement; if (!p) break;
+    if (e.tagName === 'SECTION') break;
+    const twins = [...p.children].filter(x => x.tagName === e.tagName && (x.className === e.className || /^(LI|TR|DT|DD)$/.test(e.tagName)));
+    if (twins.length >= 2) return e;
+  }
+  return null;
+}
+function cleanOuter(s) { const c = s.cloneNode(true); stripAll(c); return c.outerHTML; }
+
+function sectionsPanel() {
+  const b = S.src.body, main = b.querySelector('main');
+  const items = [...b.children].flatMap(e => e === main ? [...main.children] : [e]).filter(e => !/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(e.tagName));
+  const nav = S.src.querySelector('nav');
+  let h = `<h3>Sections of the page</h3><p class="hint">Top to bottom, as visitors see them.</p>`;
+  h += items.map(e => { const eid = e.dataset.eid, movable = e.parentElement === main;
+    return `<div class="item ${S.selEid === eid ? 'cur' : ''}"><div class="row"><b class="grow">${esc(nameOf(e))}${e.hidden ? ' <span class="pill">hidden</span>' : ''}</b><button class="sm" data-act="go" data-eid="${eid}">Show me</button></div>
+    <div class="row" style="margin-top:6px">${movable ? `<button class="sm" data-act="up" data-eid="${eid}">↑</button><button class="sm" data-act="down" data-eid="${eid}">↓</button>` : ''}
+    <button class="sm" data-act="hide" data-eid="${eid}">${e.hidden ? '👁 Show' : '🙈 Hide'}</button>${movable ? `<button class="sm" data-act="dup" data-eid="${eid}">⧉ Copy</button><button class="sm danger" data-act="del" data-eid="${eid}">🗑</button>` : ''}</div></div>`; }).join('');
+  h += `<h4>Add a new section</h4>
+    <label>Title</label><input type="text" id="nsTitle" value="New section">
+    <div class="grid2"><div><label>Layout</label><select id="nsLayout"><option value="text">Text</option><option value="two">Text + side box</option><option value="cards">Three cards</option></select></div>
+    <div><label>Background</label><select id="nsBg"><option value="">White</option><option value="tint">Tinted</option></select></div></div>
+    ${nav ? '<label class="chk"><input type="checkbox" id="nsMenu" checked> Also add it to the menu</label>' : ''}
+    <p class="hint">It goes after the selected section, or at the end.</p>
+    <button class="pri" data-act="addsec">＋ Add section</button>`;
+  if (nav) {
+    h += `<h4>Menu links</h4>` + [...nav.querySelectorAll('a')].map(a => `<div class="item"><div class="row"><input type="text" data-menu="text" data-eid="${a.dataset.eid}" value="${esc(a.textContent)}"></div>
+      <div class="row" style="margin-top:4px"><input type="text" data-menu="href" data-eid="${a.dataset.eid}" list="anchors" value="${esc(a.getAttribute('href'))}"><button class="sm" data-act="up" data-eid="${a.dataset.eid}">↑</button><button class="sm" data-act="down" data-eid="${a.dataset.eid}">↓</button><button class="sm danger" data-act="del" data-eid="${a.dataset.eid}">🗑</button></div></div>`).join('')
+      + `<button data-act="addmenu">＋ Add menu link</button>`;
+  }
+  return anchorsList() + h;
+}
+function teamPanel() {
+  if (!S.team) S.team = readTeam();
+  if (!S.team) return '<div class="note">This page has no team list.</div>';
+  return `<h3>Organizing team</h3><p class="hint">The coloured circles with initials are made automatically from the names.</p>` +
+    S.team.map(([n, r], i) => `<div class="item"><label style="margin-top:0">Name</label><input type="text" data-team="0" data-i="${i}" value="${esc(n)}">
+      <label>Role</label><input type="text" data-team="1" data-i="${i}" value="${esc(r)}">
+      <div class="row" style="margin-top:6px"><button class="sm" data-act="tup" data-i="${i}">↑</button><button class="sm" data-act="tdown" data-i="${i}">↓</button><button class="sm danger" data-act="tdel" data-i="${i}">🗑 Remove</button></div></div>`).join('') +
+    `<button class="pri" data-act="tadd">＋ Add person</button>`;
+}
+function themePanel() {
+  const vars = readVars() || [], fonts = readFonts();
+  const custom = S.src.getElementById('custom-css');
+  let h = `<h3>Colours</h3><p class="hint">Changes the whole site at once.</p>`;
+  h += vars.filter(([n]) => n.startsWith('--')).map(([n, v]) => {
+    const hex = rgbToHex(v);
+    return `<div class="row" style="margin:6px 0">${hex ? `<input type="color" data-var="${n}" value="${hex}">` : ''}<span class="grow">${esc(VAR_NAMES[n] || n)}</span><input type="text" data-var="${n}" value="${esc(v)}" style="width:96px"></div>`;
+  }).join('');
+  if (fonts) {
+    const opts = cur => [...new Set([cur, ...Object.keys(FONTS)])].map(f => `<option ${f === cur ? 'selected' : ''}>${esc(f)}</option>`).join('');
+    h += `<h4>Fonts</h4><label>Headings</label><select data-font="heading">${opts(fonts.heading)}</select><label>Body text</label><select data-font="body">${opts(fonts.body)}</select>`;
+  }
+  h += `<h4>Extra CSS (for experts)</h4><p class="hint">Any CSS here overrides the site's own style. Example: <code>h2{font-size:50px}</code></p>
+    <textarea id="customCss" rows="8">${esc(custom ? custom.textContent : '')}</textarea><button class="sm" data-act="applycss">Apply CSS</button>`;
+  return h;
+}
+function pagePanel() {
+  const d = S.src, desc = d.querySelector('meta[name="description"]'), icon = d.querySelector('link[rel~="icon"]');
+  return `<h3>Page settings</h3>
+    <label>Browser tab title</label><input type="text" data-page="title" value="${esc(d.title)}">
+    <label>Description shown by Google</label><textarea data-page="desc" rows="4" style="font-family:inherit;font-size:13px">${esc(desc ? desc.content : '')}</textarea>
+    <label>Language code</label><input type="text" data-page="lang" value="${esc(d.documentElement.lang)}">
+    <label>Tab icon</label><div class="row">${icon ? `<img src="${esc(icon.getAttribute('href'))}" style="height:28px">` : ''}<button class="sm" data-act="favicon">Replace…</button></div>
+    <h4>Files</h4><div class="row"><button data-act="download">⬇ Download index.html</button><button data-act="openfile">📂 Open a file…</button><button data-act="newwin">↗ Preview in new tab</button></div>
+    <p class="hint">Download makes a backup copy on your computer. Open replaces what is in the editor.</p>`;
+}
+function codePanel() {
+  return `<h3>Full page code</h3><div class="note warn">For experts. A typo here can break the page, but <b>Undo</b> always brings it back.</div>
+    <textarea id="codeArea" rows="24" spellcheck="false" style="white-space:pre;font-size:11.5px"></textarea>
+    <div class="row" style="margin-top:6px"><button class="pri" data-act="applycode">Apply code</button><button data-act="tab" data-tab="code">Reload</button></div>`;
+}
+function publishPanel() {
+  const st = S.settings, live = liveUrl(), ok = st.owner && st.repo && st.token;
+  return `<h3>Publish to the live website</h3>
+    ${live ? `<p>Live site: <a href="${esc(live)}" target="_blank" rel="noopener">${esc(live)}</a></p>` : ''}
+    ${ok ? `<label>What did you change? (short note, optional)</label><input type="text" id="commitMsg" placeholder="e.g. Update key dates">
+      <div class="row" style="margin-top:8px"><button class="pri" data-act="publish">🚀 Publish now</button><button data-act="load">⟳ Load latest from GitHub</button></div>
+      <div id="pubMsg"></div>` : `<div class="note warn">Fill in the GitHub connection below once. After that, publishing is one click.</div>`}
+    <details ${ok ? '' : 'open'}><summary>GitHub connection</summary>
+      <label>GitHub username (or organisation)</label><input type="text" data-set="owner" value="${esc(st.owner)}" placeholder="e.g. ptu-conference">
+      <label>Repository name</label><input type="text" data-set="repo" value="${esc(st.repo)}" placeholder="e.g. ptu-student-conference-2027">
+      <div class="grid2"><div><label>Branch</label><input type="text" data-set="branch" value="${esc(st.branch)}"></div><div><label>File</label><input type="text" data-set="path" value="${esc(st.path)}"></div></div>
+      <label>Access token (secret, starts with github_pat_)</label><input type="password" data-set="token" value="${esc(st.token)}" autocomplete="off">
+      <label class="chk"><input type="checkbox" data-set="remember" ${st.remember ? 'checked' : ''}> Remember on this computer</label>
+      <label>Own domain (optional)</label><input type="text" data-set="domain" value="${esc(st.domain)}" placeholder="conference.pharmatechuni.uz">
+      <div class="row" style="margin-top:8px"><button data-act="test">Check connection</button></div><div id="connMsg"></div>
+      <p class="hint">The token stays in this browser only. It is sent to nobody except GitHub.</p></details>
+    ${ok ? `<h4>Earlier versions</h4><p class="hint">Every publish is saved. Open an old one, check it, then Publish to bring it back.</p><button data-act="hist">Show earlier versions</button><div id="histList"></div>` : ''}`;
+}
+
+/* ---------------- panel events ---------------- */
+const panel = $('#panel');
+panel.addEventListener('mousedown', e => {
+  const b = e.target.closest('[data-cmd]'); if (!b) return;
+  e.preventDefault();
+  const d = fdoc(); if (!S.editing) { toast('Click into the text on the page first.'); return; }
+  let arg = null;
+  if (b.dataset.cmd === 'createLink') { arg = prompt('Link address (https://…, mailto:… or #section):'); if (!arg) return; }
+  S.editing.focus();
+  d.execCommand(b.dataset.cmd, false, arg);
+  syncNow(); commit();
+  if (/link/i.test(b.dataset.cmd)) { if (!finishEditing()) render(); renderPanel(); }
+});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act],[data-tab]'); if (!b || e.target.closest('#frame')) return;
+  if (b.dataset.tab && !b.dataset.act) return setTab(b.dataset.tab);
+  const eid = b.dataset.eid || S.selEid, act = b.dataset.act;
+  if (ACTIONS[act]) return ACTIONS[act](eid);
+  switch (act) {
+    case 'tab': setTab(b.dataset.tab); break;
+    case 'sel': { finishEditing(true); S.selEid = b.dataset.eid; S.generated = false; render(); renderPanel(); break; }
+    case 'go': { finishEditing(true); S.selEid = eid; render(); renderPanel(); setTimeout(() => fel(eid)?.scrollIntoView({block: 'start'}), 250); break; }
+    case 'newtab': finishEditing(true); setAttr(eid, 'target', b.checked ? '_blank' : null); setAttr(eid, 'rel', b.checked ? 'noopener' : null); break;
+    case 'imgfile': imgTarget = {eid: S.selEid, kind: 'img'}; $('#fileImg').click(); break;
+    case 'favicon': imgTarget = {kind: 'favicon'}; $('#fileImg').click(); break;
+    case 'unstyle': setStyle(S.selEid, b.dataset.prop, ''); renderPanel(); break;
+    case 'clearstyle': both(S.selEid, x => x.removeAttribute('style')); commit(); renderPanel(); break;
+    case 'rmattr': structural(() => srcEl(S.selEid).removeAttribute(b.dataset.name)); break;
+    case 'addattr': { const n = $('#naName').value.trim(); if (!/^[a-zA-Z_:][-\w:.]*$/.test(n)) return toast('Not a valid attribute name.'); structural(() => srcEl(S.selEid).setAttribute(n, $('#naVal').value)); break; }
+    case 'applyhtml': {
+      const t = S.src.createElement('template'); t.innerHTML = $('#elHtml').value.trim();
+      const s = srcEl(S.selEid);
+      if (!t.content.firstElementChild) return toast('That HTML has no element in it.');
+      structural(() => { const first = t.content.firstElementChild; s.replaceWith(t.content); stamp(); S.selEid = first.getAttribute('data-eid'); });
+      break;
+    }
+    case 'addsec': addSection(); break;
+    case 'addmenu': {
+      const nav = S.src.querySelector('nav'); const last = nav.querySelector('a:last-of-type');
+      structural(() => { const a = last ? last.cloneNode(false) : S.src.createElement('a'); a.removeAttribute('data-eid'); a.removeAttribute('class'); a.href = '#top'; a.textContent = 'New link'; nav.appendChild(a); });
+      break;
+    }
+    case 'tup': case 'tdown': case 'tdel': {
+      const i = +b.dataset.i, T = S.team;
+      if (act === 'tdel') T.splice(i, 1);
+      else { const j = act === 'tup' ? i - 1 : i + 1; if (j < 0 || j >= T.length) return; [T[i], T[j]] = [T[j], T[i]]; }
+      writeTeam(); commit(); render(); renderPanel(); break;
+    }
+    case 'tadd': S.team.push(['New person', 'Role']); writeTeam(); commit(); render(); renderPanel(); panel.scrollTop = panel.scrollHeight; break;
+    case 'applycss': {
+      const css = $('#customCss').value;
+      structural(() => {
+        let st = S.src.getElementById('custom-css');
+        if (!css.trim()) { st?.remove(); return; }
+        if (!st) { st = S.src.createElement('style'); st.id = 'custom-css'; S.src.head.appendChild(st); }
+        st.textContent = css;
+      });
+      toast('CSS applied.'); break;
+    }
+    case 'applycode': {
+      const html = $('#codeArea').value;
+      if (!/<html|<body|<head/i.test(html)) return toast('That does not look like a full page.');
+      finishEditing(true); S.src = parse(html); stamp(); S.team = null; S.selEid = null; commit(); render(); toast('Code applied.'); break;
+    }
+    case 'download': {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([serializeClean()], {type: 'text/html'}));
+      a.download = 'index.html'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); break;
+    }
+    case 'newwin': window.open(URL.createObjectURL(new Blob([serializeClean()], {type: 'text/html'})), '_blank'); break;
+    case 'openfile': $('#fileHtml').click(); break;
+    case 'test': testConnection(); break;
+    case 'load': if (!isDirty() || confirm('Throw away your unpublished changes and load the live version?')) loadFromGitHub(); break;
+    case 'publish': publish(); break;
+    case 'hist': showHistory(); break;
+    case 'loadver': if (!isDirty() || confirm('Replace what is in the editor with this older version?')) loadFromGitHub(b.dataset.ref); break;
+    case 'discard': localStorage.removeItem(LS.draft); $('#banner').style.display = 'none'; startFresh(); break;
+    case 'keepdraft': $('#banner').style.display = 'none'; break;
+  }
+});
+let liveTimer = null;
+panel.addEventListener('input', e => {
+  const t = e.target, eid = S.selEid;
+  if (t.dataset.style !== undefined && t.type === 'color') setStyle(eid, t.dataset.style, t.value, false);
+  if (t.dataset.var) { const f = fdoc(); f && f.documentElement.style.setProperty(t.dataset.var, t.value); panel.querySelectorAll(`[data-var="${t.dataset.var}"]`).forEach(x => { if (x !== t && x.type !== 'color') x.value = t.value; }); }
+  if (t.dataset.team !== undefined) {
+    S.team[+t.dataset.i][+t.dataset.team] = t.value;
+    clearTimeout(liveTimer); liveTimer = setTimeout(() => { writeTeam(); commit(); render(); }, 450);
+  }
+});
+panel.addEventListener('change', e => {
+  const t = e.target, eid = S.selEid;
+  if (t.dataset.linkattr) {
+    finishEditing(true); const a = t.dataset.eid;
+    if (!srcEl(a)) return renderPanel();
+    setAttr(a, 'href', t.value);
+  } else if (t.dataset.attr) {
+    if (t.dataset.attr === 'src' && !t.value) return;
+    setAttr(eid, t.dataset.attr, t.value);
+    if (t.dataset.attr === 'src') renderPanel();
+    if (t.dataset.attr === 'id' || t.dataset.attr === 'class') { render(); }
+  } else if (t.dataset.style !== undefined) {
+    setStyle(eid, t.dataset.style, t.value === '' ? '' : t.value + (t.dataset.unit || ''));
+  } else if (t.dataset.var) {
+    writeVar(t.dataset.var, t.value); commit(); render(); renderPanel();
+  } else if (t.dataset.font) {
+    setFont(t.dataset.font, t.value);
+  } else if (t.dataset.menu) {
+    const a = srcEl(t.dataset.eid); if (!a) return;
+    if (t.dataset.menu === 'text') a.textContent = t.value; else a.setAttribute('href', t.value);
+    commit(); render();
+  } else if (t.dataset.page) {
+    const d = S.src;
+    if (t.dataset.page === 'title') d.title = t.value;
+    if (t.dataset.page === 'lang') d.documentElement.lang = t.value;
+    if (t.dataset.page === 'desc') { let m = d.querySelector('meta[name="description"]'); if (!m) { m = d.createElement('meta'); m.name = 'description'; d.head.appendChild(m); stamp(); } m.content = t.value; }
+    commit();
+  } else if (t.dataset.set) {
+    S.settings[t.dataset.set] = t.type === 'checkbox' ? t.checked : t.value.trim();
+    saveSettings();
+    if (['owner', 'repo', 'token', 'domain'].includes(t.dataset.set)) { const open = panel.querySelector('details')?.open; renderPanel(); const dt = panel.querySelector('details'); if (dt && open) dt.open = true; }
+  }
+});
+
+function addSection() {
+  const title = $('#nsTitle').value.trim() || 'New section', layout = $('#nsLayout').value, bg = $('#nsBg').value;
+  const id = uniqueId(slug(title)), hid = id + '-h';
+  const tt = esc(title);
+  const inner = {
+    text: `<div class="wrap"><h2 id="${hid}">${tt}</h2><p>Write your text here.</p></div>`,
+    two: `<div class="wrap two"><div><h2 id="${hid}">${tt}</h2><p>Write your text here.</p></div><div class="panel"><h3>Side box</h3><p style="margin:0">Short extra information.</p></div></div>`,
+    cards: `<div class="wrap"><h2 id="${hid}">${tt}</h2><div class="formats"><div class="panel fmt"><b>First card</b><span>Short text</span></div><div class="panel fmt"><b>Second card</b><span>Short text</span></div><div class="panel fmt"><b>Third card</b><span>Short text</span></div></div></div>`
+  }[layout];
+  const sec = S.src.createElement('section');
+  sec.className = 'band' + (bg ? ' ' + bg : ''); sec.id = id; sec.setAttribute('aria-labelledby', hid); sec.innerHTML = inner;
+  const main = S.src.querySelector('main') || S.src.body;
+  const cur = srcEl(S.selEid)?.closest('main > *');
+  const addMenu = $('#nsMenu')?.checked;
+  structural(() => {
+    if (cur && cur.parentElement === main) cur.after(sec); else main.appendChild(sec);
+    if (addMenu) {
+      const nav = S.src.querySelector('nav'); const a = S.src.createElement('a'); a.href = '#' + id; a.textContent = title;
+      const links = [...nav.querySelectorAll('a')];
+      const after = cur && links.find(l => l.getAttribute('href') === '#' + cur.id);
+      if (after) after.after(a); else nav.appendChild(a);
+    }
+    stamp(); S.selEid = sec.getAttribute('data-eid');
+  });
+  setTimeout(() => fel(S.selEid)?.scrollIntoView({block: 'start'}), 300);
+  toast('Section added. Click its text on the page to change it.');
+}
+
+/* ---------------- GitHub ---------------- */
+async function gh(path, {method = 'GET', body, raw} = {}) {
+  const st = S.settings;
+  const headers = {'Accept': raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'};
+  if (st.token) headers.Authorization = 'Bearer ' + st.token;
+  if (body) headers['Content-Type'] = 'application/json';
+  const r = await fetch('https://api.github.com' + path, {method, headers, body: body && JSON.stringify(body), cache: 'no-store'});
+  if (!r.ok) {
+    let msg = ''; try { msg = (await r.json()).message; } catch {}
+    const err = new Error(msg || r.statusText); err.status = r.status; throw err;
+  }
+  return raw ? r.text() : r.json();
+}
+const repoPath = () => `/repos/${encodeURIComponent(S.settings.owner)}/${encodeURIComponent(S.settings.repo)}`;
+const filePath = () => S.settings.path.split('/').map(encodeURIComponent).join('/');
+function explain(err) {
+  if (err.status === 401) return 'GitHub did not accept the token. Make a new one (see the setup guide) and paste it again.';
+  if (err.status === 403) return 'The token is not allowed to change this repository. Give it "Contents: Read and write" for this repository.';
+  if (err.status === 404) return 'Repository or file not found. Check the username, repository name, branch and that the token can see this repository.';
+  if (err.status === 409) return 'Someone else published at the same moment. Press Publish again.';
+  if (err.status === 422) return 'GitHub refused the change: ' + err.message;
+  if (err instanceof TypeError) return 'No connection to GitHub. Check your internet.';
+  return 'GitHub said: ' + err.message;
+}
+function note(id, cls, html) { const el = document.getElementById(id); if (el) el.innerHTML = `<div class="note ${cls}">${html}</div>`; }
+async function testConnection() {
+  note('connMsg', '', 'Checking…');
+  try {
+    const repo = await gh(repoPath());
+    await gh(`${repoPath()}/contents/${filePath()}?ref=${encodeURIComponent(S.settings.branch)}`);
+    const canWrite = repo.permissions ? repo.permissions.push : true;
+    note('connMsg', canWrite ? 'good' : 'warn', canWrite ? `✓ Connected to <b>${esc(repo.full_name)}</b>. You can publish.` : `Connected, but this token can only read. Give it "Contents: Read and write".`);
+  } catch (err) { note('connMsg', 'err', esc(explain(err))); }
+}
+async function loadFromGitHub(ref) {
+  const st = S.settings, headRef = encodeURIComponent(st.branch);
+  toast('Loading from GitHub…');
+  try {
+    const url = `${repoPath()}/contents/${filePath()}`;
+    const [meta, html] = await Promise.all([gh(`${url}?ref=${headRef}`), gh(`${url}?ref=${encodeURIComponent(ref || st.branch)}`, {raw: true})]);
+    S.remoteSha = meta.sha;
+    localStorage.removeItem(LS.draft); $('#banner').style.display = 'none';
+    loadHtml(html, ref ? null : html);
+    saveDraft();
+    toast(ref ? 'Older version opened. Press Publish to make it live again.' : 'Loaded the latest version from GitHub.');
+    return true;
+  } catch (err) { toast(explain(err), 6000); if (S.tab === 'publish') note('pubMsg', 'err', esc(explain(err))); return false; }
+}
+function b64(str) {
+  const bytes = new TextEncoder().encode(str); let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+let publishing = false;
+async function publish() {
+  const st = S.settings;
+  if (!st.owner || !st.repo || !st.token) { setTab('publish'); toast('Connect to GitHub first (fill in the form once).'); return; }
+  if (publishing) return;
+  finishEditing(true);
+  if (!isDirty()) { toast('Nothing new to publish. The live site already has this version.'); return; }
+  if (S.tab !== 'publish') setTab('publish');
+  const msg = ($('#commitMsg')?.value || '').trim() || 'Update website (from the editor)';
+  publishing = true; $('#pubBtn').disabled = true;
+  note('pubMsg', '', 'Publishing…');
+  try {
+    const url = `${repoPath()}/contents/${filePath()}`;
+    let sha = null;
+    try { sha = (await gh(`${url}?ref=${encodeURIComponent(st.branch)}`)).sha; } catch (err) { if (err.status !== 404) throw err; }
+    if (S.remoteSha && sha && sha !== S.remoteSha &&
+        !confirm('The website was changed somewhere else since you opened it (for example on GitHub). Publishing will replace that version with yours. Continue?')) { note('pubMsg', 'warn', 'Not published. Tip: download a backup, then press "Load latest from GitHub".'); return; }
+    const html = serializeClean();
+    const res = await gh(url, {method: 'PUT', body: {message: msg, content: b64(html), branch: st.branch, ...(sha ? {sha} : {})}});
+    S.remoteSha = res.content.sha; S.publishedHtml = html;
+    localStorage.removeItem(LS.draft); updateStatus();
+    const c = $('#commitMsg'); if (c) c.value = '';
+    watchLive(html);
+  } catch (err) { note('pubMsg', 'err', esc(explain(err))); }
+  finally { publishing = false; $('#pubBtn').disabled = false; }
+}
+async function watchLive(html) {
+  const live = liveUrl(), t0 = Date.now();
+  const link = live ? ` <a href="${esc(live)}" target="_blank" rel="noopener">Open the live site</a>` : '';
+  note('pubMsg', 'good', `✓ Saved to GitHub. The live site is updating (usually under a minute)…${link}`);
+  if (!live) return;
+  const norm = s => s.replace(/\s+/g, '');
+  for (;;) {
+    await new Promise(r => setTimeout(r, 8000));
+    if (S.publishedHtml !== html) return;
+    try {
+      const r = await fetch(live + '?v=' + Date.now(), {cache: 'no-store'});
+      if (r.ok && norm(await r.text()) === norm(html)) { note('pubMsg', 'good', `✓ <b>Live now!</b>${link} (press Ctrl+F5 there if you still see the old page)`); toast('🎉 Your changes are live.'); return; }
+    } catch {}
+    if (Date.now() - t0 > 240000) { note('pubMsg', 'warn', `Saved to GitHub, but the live site has not shown it yet. Wait a few minutes and refresh.${link}`); return; }
+  }
+}
+async function showHistory() {
+  const box = $('#histList'); box.innerHTML = '<p class="hint">Loading…</p>';
+  try {
+    const list = await gh(`${repoPath()}/commits?path=${encodeURIComponent(S.settings.path)}&sha=${encodeURIComponent(S.settings.branch)}&per_page=25`);
+    box.innerHTML = list.map(c => `<div class="hist-item"><div>${esc(c.commit.message.split('\n')[0])}<small>${new Date(c.commit.author.date).toLocaleString()} · ${esc(c.commit.author.name)}</small></div><button class="sm" data-act="loadver" data-ref="${c.sha}">Open</button></div>`).join('') || '<p class="hint">No versions found.</p>';
+  } catch (err) { box.innerHTML = `<div class="note err">${esc(explain(err))}</div>`; }
+}
+
+/* ---------------- top bar, keys, files ---------------- */
+$('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
+$('#pubBtn').onclick = () => publish();
+$('#modeSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; finishEditing(true); S.mode = b.dataset.mode; document.querySelectorAll('#modeSeg button').forEach(x => x.classList.toggle('on', x === b)); render(); };
+$('#devSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('#fw').style.width = b.dataset.dev; document.querySelectorAll('#devSeg button').forEach(x => x.classList.toggle('on', x === b)); };
+function globalKeys(e) {
+  const k = e.key.toLowerCase();
+  if (!(e.ctrlKey || e.metaKey)) return;
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+  else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+  else if (k === 's') { e.preventDefault(); publish(); }
+}
+document.addEventListener('keydown', e => { if (e.target.closest('input,textarea,select')) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); publish(); } return; } globalKeys(e); });
+$('#fileHtml').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (S.src && isDirty() && !confirm('Replace what is in the editor with this file?')) return;
+  loadHtml(await f.text(), null); saveDraft(); toast('Opened ' + f.name);
+});
+window.addEventListener('beforeunload', () => { finishEditing(true); saveDraft(); });
+
+/* ---------------- start ---------------- */
+async function startFresh() {
+  const st = S.settings;
+  if (st.owner && st.repo && st.token && await loadFromGitHub()) return;
+  try {
+    const r = await fetch('index.html', {cache: 'no-store'});
+    if (r.ok) { const html = await r.text(); if (/<html/i.test(html)) { loadHtml(html, html); return; } }
+  } catch {}
+  $('#welcome').style.display = 'grid'; renderPanel(); updateStatus();
+}
+(function init() {
+  let draft = null; try { draft = JSON.parse(localStorage.getItem(LS.draft) || 'null'); } catch {}
+  if (draft && draft.html) {
+    S.remoteSha = draft.baseSha || null;
+    loadHtml(draft.html, null);
+    const bn = $('#banner'); bn.style.display = 'block';
+    bn.innerHTML = `You have <b>unpublished changes</b> from ${esc(new Date(draft.time).toLocaleString())}. They are open now. <button class="sm" data-act="keepdraft">OK, keep them</button> <button class="sm danger" data-act="discard">Throw them away</button>`;
+  } else startFresh();
+  renderPanel();
+})();
+</script>
+</body>
+</html>
