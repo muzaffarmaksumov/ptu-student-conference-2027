@@ -134,9 +134,12 @@ const EDIT_CSS = `html{scroll-behavior:auto!important}
 #ed-handle span:first-child{border-radius:6px 0 0 0}#ed-handle span:last-child{border-radius:0 6px 0 0}
 #ed-handle span:hover{background:#fbbf24}
 #ed-grip{position:absolute;z-index:2147483646;width:14px;height:14px;background:#f59e0b;border:2px solid #fff;border-radius:3px;cursor:nwse-resize;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+#ed-gr,#ed-gb{position:absolute;z-index:2147483646;background:#f59e0b;border:2px solid #fff;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+#ed-gr{width:10px;height:36px;cursor:ew-resize}#ed-gb{width:36px;height:10px;cursor:ns-resize}
 #ed-drop{position:absolute;z-index:2147483645;background:#2563eb;pointer-events:none;border-radius:2px;display:none;box-shadow:0 0 0 2px rgba(37,99,235,.25)}
 body.ed-dragging,body.ed-dragging *{cursor:grabbing!important;user-select:none!important}
 .af-drop input{pointer-events:none!important}`;
+const LAYOUT_PROPS = ['position', 'left', 'top', 'z-index', 'width', 'max-width', 'min-height', 'height', 'margin-left', 'margin-right', 'padding-top', 'padding-bottom'];
 const LS = {settings: 'siteEditor.settings', token: 'siteEditor.token', draft: 'siteEditor.draft'};
 
 const S = {
@@ -292,9 +295,11 @@ function setupFrame() {
   d.documentElement.addEventListener('mouseleave', () => setHover(null));
   d.addEventListener('mousedown', e => {
     if (e.button !== 0) return;
-    const hb = e.target.closest && e.target.closest('#ed-handle [data-h], #ed-grip');
+    const hb = e.target.closest && e.target.closest('#ed-handle [data-h], #ed-grip, #ed-gr, #ed-gb');
     if (hb) {
-      if (hb.id === 'ed-grip') return startResize(e);
+      if (hb.id === 'ed-grip') return startResize(e, 'both');
+      if (hb.id === 'ed-gr') return startResize(e, 'w');
+      if (hb.id === 'ed-gb') return startResize(e, 'h');
       if (hb.dataset.h === 'free') return startFree(e);
       if (hb.dataset.h === 'slot') return startDrag(e);
       e.preventDefault(); return resetFree();
@@ -306,6 +311,22 @@ function setupFrame() {
     select(el, generated);
   }, true);
   d.addEventListener('click', e => { e.preventDefault(); }, true);
+  d.addEventListener('selectionchange', () => {
+    const sel = d.getSelection(); if (!S.editing || !sel || !sel.rangeCount) return;
+    const rg = sel.getRangeAt(0);
+    if (!sel.isCollapsed && S.editing.contains(rg.commonAncestorContainer)) S.lastRange = rg.cloneRange();
+    else if (sel.isCollapsed && d.hasFocus()) S.lastRange = null;
+  });
+  d.addEventListener('dblclick', e => {
+    if (S.editing && S.editing.contains(e.target)) return;
+    if (e.target.closest && e.target.closest('#ed-handle, #ed-grip, #ed-gr, #ed-gb')) return;
+    let box = e.target.closest && e.target.closest('.wrap, section, .box, aside, article, div');
+    if (!box || isTextEditable(box)) return;
+    const inner = box.querySelector(':scope > .wrap'); if (inner) box = inner;
+    e.preventDefault();
+    const before = [...box.children].find(k => k.getBoundingClientRect().top > e.clientY);
+    addText(box.getAttribute('data-eid'), 'p', before ? before.getAttribute('data-eid') : null, true);
+  }, true);
   d.addEventListener('submit', e => e.preventDefault(), true);
   d.addEventListener('input', e => { if (S.editing && S.editing.contains(e.target)) scheduleSync(); }, true);
   d.addEventListener('keydown', e => {
@@ -534,13 +555,18 @@ function placeHandle() {
   let h = d.getElementById('ed-handle');
   const el = S.mode === 'edit' && S.selEid && fel(S.selEid);
   let g = d.getElementById('ed-grip');
-  if (!el || el === d.body) { if (h) h.remove(); if (g) g.remove(); return; }
-  const moved = !!(el.style.left || el.style.top || el.style.width || el.style.minHeight);
+  let gr = d.getElementById('ed-gr'), gb = d.getElementById('ed-gb');
+  if (!el || el === d.body) { for (const x of [h, g, gr, gb]) if (x) x.remove(); return; }
+  const moved = !!(el.style.left || el.style.top || el.style.width || el.style.minHeight || el.style.paddingTop || el.style.paddingBottom);
   const html = `<span data-h="free" title="Hold and drag: put it exactly where you want, also on top of a photo">✋ Move freely</span><span data-h="slot" title="Hold and drag: put it before or after another item">⇅ Move to another place</span>${moved ? '<span data-h="reset" title="Undo free moving and resizing of this item">↺ Reset</span>' : ''}`;
   if (!h) { h = d.createElement('div'); h.id = 'ed-handle'; d.body.appendChild(h); }
   if (h.innerHTML !== html) h.innerHTML = html;
   if (!g) { g = d.createElement('div'); g.id = 'ed-grip'; g.title = 'Drag to make it bigger or smaller'; d.body.appendChild(g); }
+  if (!gr) { gr = d.createElement('div'); gr.id = 'ed-gr'; gr.title = 'Drag: narrower or wider'; d.body.appendChild(gr); }
+  if (!gb) { gb = d.createElement('div'); gb.id = 'ed-gb'; gb.title = 'Drag: shorter or taller (also removes empty space)'; d.body.appendChild(gb); }
   const r = el.getBoundingClientRect(), w = d.defaultView;
+  gr.style.left = (Math.min(r.right, d.documentElement.clientWidth) + w.scrollX - 14) + 'px'; gr.style.top = (r.top + w.scrollY + r.height / 2 - 18) + 'px';
+  gb.style.left = (r.left + w.scrollX + r.width / 2 - 18) + 'px'; gb.style.top = (r.bottom + w.scrollY - 5) + 'px';
   h.style.left = (r.left + w.scrollX) + 'px';
   h.style.top = Math.max(0, r.top + w.scrollY - 26) + 'px';
   g.style.left = (r.right + w.scrollX - 8) + 'px';
@@ -579,18 +605,37 @@ function startFree(e) {
   trackMouse(e, (dx, dy) => { el.style.left = Math.round(L0 + dx) + 'px'; el.style.top = Math.round(T0 + dy) + 'px'; },
     () => { copyStyles(el, eid, ['position', 'left', 'top', 'z-index']); toast('Moved. Check the 📱 phone view too. "↺ Reset" puts it back.', 3500); });
 }
-function startResize(e) {
+// Resize: width from the right edge, height from the bottom edge (shrinking removes empty space first).
+function startResize(e, mode = 'both') {
   const eid = S.selEid, el = fel(eid); if (!el) return;
   finishEditing(true);
-  const w0 = el.getBoundingClientRect().width, h0 = el.getBoundingClientRect().height, isImg = el.tagName === 'IMG';
+  const w = fdoc().defaultView, isImg = el.tagName === 'IMG';
+  const full = /^(SECTION|HEADER|FOOTER|MAIN|NAV|ASIDE|FORM)$/.test(el.tagName) || el.classList.contains('wrap');
+  const r0 = el.getBoundingClientRect(), w0 = r0.width, h0 = r0.height;
+  const mh = el.style.minHeight; el.style.minHeight = '';
+  const cs = w.getComputedStyle(el), pt0 = parseFloat(cs.paddingTop) || 0, pb0 = parseFloat(cs.paddingBottom) || 0;
+  const nat = el.getBoundingClientRect().height; el.style.minHeight = mh;
+  const parentW = (el.parentElement || el).getBoundingClientRect().width;
   trackMouse(e, (dx, dy) => {
-    el.style.width = Math.max(20, Math.round(w0 + dx)) + 'px'; el.style.maxWidth = 'none';
-    if (isImg) { el.style.height = 'auto'; } else el.style.minHeight = Math.max(10, Math.round(h0 + dy)) + 'px';
-  }, () => copyStyles(el, eid, ['width', 'max-width', 'height', 'min-height']));
+    if (mode !== 'h') {
+      const nw = Math.max(40, Math.round(w0 + (full ? 2 * dx : dx)));
+      if (full && nw >= parentW - 2) { el.style.width = ''; el.style.maxWidth = ''; el.style.marginLeft = ''; el.style.marginRight = ''; }
+      else { el.style.width = nw + 'px'; el.style.maxWidth = full ? '100%' : 'none'; if (full) { el.style.marginLeft = 'auto'; el.style.marginRight = 'auto'; } }
+      if (isImg) el.style.height = 'auto';
+    }
+    if (mode !== 'w' && !isImg) {
+      const nh = Math.round(h0 + dy);
+      if (nh >= nat) { el.style.minHeight = nh > nat + 2 ? nh + 'px' : ''; el.style.paddingTop = pt0 + 'px'; el.style.paddingBottom = pb0 + 'px'; }
+      else { const cut = Math.min(nat - nh, pt0 + pb0); el.style.minHeight = ''; el.style.paddingTop = Math.round(Math.max(0, pt0 - cut / 2)) + 'px'; el.style.paddingBottom = Math.round(Math.max(0, pb0 - cut / 2)) + 'px'; }
+    }
+  }, () => {
+    if (el.style.paddingTop === pt0 + 'px' && el.style.paddingBottom === pb0 + 'px' && !mh) { /* unchanged paddings: keep them out of the page */ }
+    copyStyles(el, eid, ['width', 'max-width', 'height', 'min-height', 'margin-left', 'margin-right', 'padding-top', 'padding-bottom']);
+  });
 }
 function resetFree() {
   const eid = S.selEid;
-  structural(() => { const s = srcEl(eid); for (const p of ['position', 'left', 'top', 'z-index', 'width', 'max-width', 'min-height', 'height']) s.style.removeProperty(p); if (!s.getAttribute('style')) s.removeAttribute('style'); });
+  structural(() => { const s = srcEl(eid); for (const p of LAYOUT_PROPS) s.style.removeProperty(p); if (!s.getAttribute('style')) s.removeAttribute('style'); });
 }
 function startDrag(e) {
   e.preventDefault(); e.stopPropagation();
@@ -602,8 +647,10 @@ function startDrag(e) {
   let drop = null, done = false;
   const move = ev => {
     const h = d.getElementById('ed-handle'), g = d.getElementById('ed-grip'); if (h) h.style.display = 'none'; if (g) g.style.display = 'none';
+    for (const id of ['ed-gr', 'ed-gb']) { const x = d.getElementById(id); if (x) x.style.display = 'none'; }
     let t = d.elementFromPoint(ev.clientX, ev.clientY);
     if (h) h.style.display = ''; if (g) g.style.display = '';
+    for (const id of ['ed-gr', 'ed-gb']) { const x = d.getElementById(id); if (x) x.style.display = ''; }
     drop = null; ind.style.display = 'none';
     if (ev.clientY < 50) w.scrollBy(0, -18); else if (ev.clientY > w.innerHeight - 50) w.scrollBy(0, 18);
     if (t) { const svg = t.closest('svg'); if (svg) t = svg; }
@@ -1033,6 +1080,7 @@ function elementPanel() {
   let h = `<div class="crumbs row">${chain.slice(-4).map(e => `<button data-act="sel" data-eid="${e.dataset.eid}" class="${e === s ? 'on' : ''}">${esc(nameOf(e))}</button>`).join('›')}</div>
     <h3>${esc(nameOf(s))}</h3>`;
   if (S.generated) h += `<div class="note">The cards here are filled in automatically. Change them in the <button class="sm" data-act="tab" data-tab="team">Team</button> tab.</div>`;
+  if (f && tag !== 'IMG' && f.textContent.trim()) h += fmtBar(s, f);
   if (f && isTextEditable(f)) h += `<h4>Text</h4><p class="hint">Type directly on the page. <kbd>Enter</kbd> makes a new line. Select words, then:</p>
     <div class="row"><button class="sm" data-cmd="bold"><b>B</b> Bold</button><button class="sm" data-cmd="italic"><i>I</i> Italic</button><button class="sm" data-cmd="underline"><u>U</u></button><button class="sm" data-cmd="createLink">🔗 Make link</button><button class="sm" data-cmd="unlink">Remove link</button><button class="sm" data-cmd="removeFormat">Plain</button></div>`;
   if (tag === 'A') {
@@ -1100,6 +1148,8 @@ function elementPanel() {
     <button class="sm" data-act="up" data-eid="${eid}">↑ Up</button><button class="sm" data-act="down" data-eid="${eid}">↓ Down</button>
     <button class="sm" data-act="dup" data-eid="${eid}">⧉ Duplicate</button><button class="sm" data-act="hide" data-eid="${eid}">${s.hidden ? '👁 Show' : '🙈 Hide'}</button>
     <button class="sm danger" data-act="del" data-eid="${eid}">🗑 Delete</button></div>
+    <div class="row" style="margin-top:6px"><button class="sm" data-act="addtext" data-eid="${eid}">＋ Add text below</button><button class="sm" data-act="addhead" data-eid="${eid}">＋ Add heading below</button></div>
+    <p class="hint"><b>Size:</b> drag the orange bar on the right edge to make it narrower or wider, the bar on the bottom edge to make it shorter or taller (shorter also removes empty space). <b>Add text anywhere:</b> double-click an empty spot on the page.</p>
     <p class="hint">On the page, above the orange frame: hold <b>✋ Move freely</b> to put it exactly where you want (also on top of a photo), or hold <b>⇅ Move to another place</b> to drop it between other items. Drag the orange square at the bottom-right corner to resize.</p>`;
   const attrs = [...s.attributes].filter(a => a.name !== 'data-eid' && !UI_ATTRS.includes(a.name));
   h += `<details><summary>Advanced: attributes and HTML</summary>
@@ -1197,6 +1247,8 @@ function pagePanel() {
     <label>Description shown by Google</label><textarea data-page="desc" rows="4" style="font-family:inherit;font-size:13px">${esc(desc ? desc.content : '')}</textarea>
     <label>Language code</label><input type="text" data-page="lang" value="${esc(d.documentElement.lang)}">
     <label>Tab icon</label><div class="row">${icon ? `<img src="${esc(icon.getAttribute('href'))}" style="height:28px">` : ''}<button class="sm" data-act="favicon">Replace…</button></div>
+    <h4>Layout</h4><button data-act="tidy">🧹 Tidy up: put all moved or resized items back</button>
+    <p class="hint">Use this if things overlap, text is cut off or there are big empty gaps after moving items around. Undo brings everything back.</p>
     <h4>Files</h4><div class="row"><button data-act="download">⬇ Download index.html</button><button data-act="openfile">📂 Open a file…</button><button data-act="newwin">↗ Preview in new tab</button></div>
     <p class="hint">Download makes a backup copy on your computer. Open replaces what is in the editor.</p>`;
 }
@@ -1224,9 +1276,98 @@ function publishPanel() {
     ${ok ? `<h4>Earlier versions</h4><p class="hint">Every publish is saved. Open an old one, check it, then Publish to bring it back.</p><button data-act="hist">Show earlier versions</button><div id="histList"></div>` : ''}`;
 }
 
+/* ---------------- add text & text format ---------------- */
+const INLINE_TAGS = /^(A|SPAN|B|STRONG|I|EM|U|SMALL|SUP|SUB|MARK|CODE|TIME|IMG|LABEL|INPUT|SELECT|BUTTON|BR)$/;
+// where: element eid; inside=true puts it inside `where` (before `beforeEid`), else right after it.
+function addText(where, tag = 'p', beforeEid = null, inside = false) {
+  let made = null;
+  structural(() => {
+    let s = srcEl(where); if (!s) return;
+    const n = S.src.createElement(tag);
+    n.textContent = tag === 'p' ? 'New text. Click here and type.' : 'New heading';
+    if (inside || /^(SECTION|HEADER|FOOTER|MAIN|ASIDE)$/.test(s.tagName)) {
+      if (!inside) s = s.querySelector(':scope > .wrap') || s;
+      const b = beforeEid && srcEl(beforeEid);
+      if (b && b.parentElement === s) s.insertBefore(n, b); else s.appendChild(n);
+    } else {
+      while (s.parentElement && INLINE_TAGS.test(s.tagName)) s = s.parentElement;
+      s.after(n);
+    }
+    made = n;
+  });
+  if (made) { S.selEid = made.getAttribute('data-eid'); render(); renderPanel(); toast('New text added. Click it and type.'); }
+}
+const FMT_FONTS = [["", "Page font"], ["\"Source Sans 3\", sans-serif", "Source Sans 3"], ["Arial, sans-serif", "Arial"], ["Calibri, Carlito, sans-serif", "Calibri"], ["Verdana, sans-serif", "Verdana"], ["Tahoma, sans-serif", "Tahoma"], ["\"Trebuchet MS\", sans-serif", "Trebuchet MS"], ["Georgia, serif", "Georgia"], ["\"Times New Roman\", serif", "Times New Roman"], ["\"Courier New\", monospace", "Courier New"]];
+const SIZES = [11, 12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 26, 28, 32, 36, 40, 44, 48, 54, 60, 72];
+function fmtBar(s, f) {
+  const w = fdoc().defaultView, cs = f ? w.getComputedStyle(f) : null, fs = cs ? Math.round(parseFloat(cs.fontSize)) : '';
+  return `<h4>Text format</h4><p class="hint">Select some words on the page to change only them. Otherwise the whole item changes.</p>
+  <div class="grid2">
+    <div><label>Font</label><select data-fmt="fontName">${FMT_FONTS.map(([v, n]) => `<option value="${esc(v)}" ${s.style.fontFamily && v && s.style.fontFamily.replace(/'/g, '"') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+    <div><label>Size (now ${fs}px)</label><select data-fmt="fontSize"><option value="">Choose…</option>${SIZES.map(x => `<option value="${x}px">${x} px</option>`).join('')}<option value="">— normal —</option></select></div>
+    <div><label>Text colour</label><input type="color" data-fmt="foreColor" value="${(cs && rgbToHex(cs.color)) || '#000000'}"></div>
+    <div><label>Marker (highlight)</label><input type="color" data-fmt="hiliteColor" value="#fff59d"></div>
+    <div><label>Line spacing</label><select data-fmt="lineHeight"><option value="">normal</option>${['1', '1.15', '1.3', '1.5', '1.75', '2'].map(x => `<option ${s.style.lineHeight === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+    <div><label>Letter spacing</label><select data-fmt="letterSpacing"><option value="">normal</option>${['-0.02em', '0.02em', '0.05em', '0.1em'].map(x => `<option ${s.style.letterSpacing === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+  </div>
+  <div class="row" style="margin-top:6px"><button class="sm" data-fmtb="bold"><b>B</b></button><button class="sm" data-fmtb="italic"><i>I</i></button><button class="sm" data-fmtb="underline"><u>U</u></button><button class="sm" data-fmtb="strikeThrough"><s>S</s></button><button class="sm" data-fmtb="upper">AA</button>
+    <span style="width:8px"></span><button class="sm" data-fmtb="al-left" title="Align left">⬅</button><button class="sm" data-fmtb="al-center" title="Centre">⬌</button><button class="sm" data-fmtb="al-right" title="Align right">➡</button><button class="sm" data-fmtb="al-justify" title="Justify">☰</button>
+    <button class="sm" data-fmtb="clear">Clear format</button></div>`;
+}
+function withSelection() {
+  const d = fdoc(); if (!S.editing || !S.lastRange || !d) return false;
+  if (!S.editing.isConnected || !S.editing.contains(S.lastRange.commonAncestorContainer) || S.lastRange.collapsed) return false;
+  S.editing.focus(); const sel = d.getSelection(); sel.removeAllRanges(); sel.addRange(S.lastRange);
+  return true;
+}
+const WHOLE = {fontName: 'font-family', fontSize: 'font-size', foreColor: 'color', hiliteColor: 'background-color', lineHeight: 'line-height', letterSpacing: 'letter-spacing'};
+function applyFmt(kind, val) {
+  const eid = S.selEid, s = srcEl(eid); if (!s) return;
+  const d = fdoc();
+  if (kind.startsWith('al-')) return setStyle(eid, 'text-align', kind.slice(3));
+  if (kind === 'lineHeight' || kind === 'letterSpacing') return setStyle(eid, WHOLE[kind], val);
+  if (kind === 'upper') { const on = (s.style.textTransform === 'uppercase'); return setStyle(eid, 'text-transform', on ? '' : 'uppercase'); }
+  if (kind === 'clear') {
+    if (withSelection()) { d.execCommand('removeFormat'); syncNow(); commit(); return; }
+    return structural(() => { for (const p of ['font-family', 'font-size', 'color', 'background-color', 'font-weight', 'font-style', 'text-decoration', 'text-align', 'line-height', 'letter-spacing', 'text-transform']) s.style.removeProperty(p); if (!s.getAttribute('style')) s.removeAttribute('style'); });
+  }
+  if (withSelection()) {
+    d.execCommand('styleWithCSS', false, true);
+    if (kind === 'fontSize') {
+      d.execCommand('fontSize', false, '7');
+      S.editing.querySelectorAll('font[size="7"], span[style*="xxx-large"]').forEach(x => {
+        let sp = x; if (x.tagName === 'FONT') { sp = d.createElement('span'); sp.innerHTML = x.innerHTML; x.replaceWith(sp); }
+        if (val) sp.style.fontSize = val; else sp.style.removeProperty('font-size');
+      });
+    } else if (kind === 'fontName') d.execCommand('fontName', false, val || 'inherit');
+    else d.execCommand(kind, false, val);
+    syncNow(); commit(); S.lastRange = d.getSelection().rangeCount ? d.getSelection().getRangeAt(0).cloneRange() : null;
+    return;
+  }
+  // Whole item
+  if (kind === 'bold') { const w = fdoc().defaultView.getComputedStyle(fel(eid)).fontWeight; return setStyle(eid, 'font-weight', +w >= 600 ? '400' : '700'); }
+  if (kind === 'italic') return setStyle(eid, 'font-style', s.style.fontStyle === 'italic' ? '' : 'italic');
+  if (kind === 'underline') return setStyle(eid, 'text-decoration', /underline/.test(s.style.textDecoration) ? '' : 'underline');
+  if (kind === 'strikeThrough') return setStyle(eid, 'text-decoration', /line-through/.test(s.style.textDecoration) ? '' : 'line-through');
+  if (WHOLE[kind]) setStyle(eid, WHOLE[kind], val);
+  if (S.tab === 'element') renderPanel();
+}
+function tidyLayout() {
+  let n = 0;
+  structural(() => {
+    S.src.body.querySelectorAll('[style]').forEach(x => {
+      for (const p of LAYOUT_PROPS) if (x.style.getPropertyValue(p)) { x.style.removeProperty(p); n++; }
+      if (!x.getAttribute('style')) x.removeAttribute('style');
+    });
+  });
+  toast(n ? 'Tidied: all moved and resized items are back in their normal place (' + n + ' changes). Undo brings them back.' : 'Nothing to tidy: no moved or resized items.', 5000);
+}
+
 /* ---------------- panel events ---------------- */
 const panel = $('#panel');
 panel.addEventListener('mousedown', e => {
+  const fb = e.target.closest('[data-fmtb]');
+  if (fb) { e.preventDefault(); applyFmt(fb.dataset.fmtb); return; }
   const b = e.target.closest('[data-cmd]'); if (!b) return;
   e.preventDefault();
   const d = fdoc(); if (!S.editing) { toast('Click into the text on the page first.'); return; }
@@ -1247,6 +1388,9 @@ document.addEventListener('click', async e => {
     case 'sel': { finishEditing(true); S.selEid = b.dataset.eid; S.generated = false; render(); renderPanel(); break; }
     case 'go': { finishEditing(true); S.selEid = eid; render(); renderPanel(); setTimeout(() => fel(eid)?.scrollIntoView({block: 'start'}), 250); break; }
     case 'newtab': finishEditing(true); setAttr(eid, 'target', b.checked ? '_blank' : null); setAttr(eid, 'rel', b.checked ? 'noopener' : null); break;
+    case 'addtext': addText(eid, 'p'); break;
+    case 'addhead': addText(eid, 'h3'); break;
+    case 'tidy': tidyLayout(); break;
     case 'imgfile': imgTarget = {eid: S.selEid, kind: 'img'}; $('#fileImg').click(); break;
     case 'req': finishEditing(true); setAttr(S.selEid, 'required', b.checked ? 'required' : null); break;
     case 'setopts': {
@@ -1340,6 +1484,8 @@ panel.addEventListener('input', e => {
   }
 });
 panel.addEventListener('change', e => {
+  const ft = e.target.closest && e.target.closest('[data-fmt]');
+  if (ft) { applyFmt(ft.dataset.fmt, ft.value); if (ft.tagName === 'SELECT' && ft.dataset.fmt === 'fontSize') ft.value = ''; return; }
   const t = e.target, eid = S.selEid;
   if (t.id === 'nsLayout') {
     const ti = $('#nsTitle'), names = {text: 'New section', two: 'New section', cards: 'New section', photo: 'Welcome to Tashkent', programme: 'Programme', form: 'Submit your abstract', banner: '2nd PTU International Student Conference 2027'};
