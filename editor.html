@@ -685,53 +685,119 @@ const BLOCKS_CSS = `/* Blocks added with the Website Editor */
 .af-msg.ok{display:block;background:#eaf6e4;color:#1d5a36}
 .af-msg.err{display:block;background:#fdecea;color:#8a1c14}
 @media (max-width:820px){.af-grid,.af-grid.two{grid-template-columns:minmax(0,1fr)}}`;
-const FORM_JS = `/* Abstract form: sends the applicant's details to the organizers.
-   data-endpoint can be: an e-mail address (sent to that inbox via FormSubmit),
-   a Power Automate "When an HTTP request is received" URL, or a Google Apps Script URL.
-   The abstract file itself is uploaded separately (OneDrive "Request files" link). */
+const FORM_JS = `/* Abstract form: details + Word file are sent together as ONE e-mail to the organizers
+   (data-endpoint = organizer e-mail address, delivered by FormSubmit), under a reference number.
+   The applicant gets a confirmation e-mail with the same reference. */
 document.querySelectorAll('form.af').forEach(f => {
   const msg = f.querySelector('.af-msg');
+  const done = document.getElementById('af-done');
+  const fileIn = f.querySelector('input[type=file]');
+  const drop = f.querySelector('.af-drop');
+  const maxMb = parseFloat(f.dataset.maxmb || '5');
   const show = (c, t) => { msg.className = 'af-msg ' + c; msg.textContent = t; };
-  f.addEventListener('submit', async e => {
+  const label = el => {
+    if (el.type === 'checkbox') return 'Confirmed: original work, supervisor agrees';
+    const l = f.querySelector('label[for="' + el.id + '"]');
+    return ((l && l.textContent) || el.name).replace('*', '').replace(/\\s+/g, ' ').trim().slice(0, 60);
+  };
+
+  // Returned from a successful submission: show the thank-you panel.
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('submitted') && done && f.closest('.formwrap')) {
+    done.hidden = false;
+    done.querySelector('.af-ref').textContent = qs.get('submitted').replace(/[^\\w-]/g, '');
+    f.closest('.formwrap').hidden = true;
+    history.replaceState(null, '', location.pathname + '#apply');
+    setTimeout(() => { done.scrollIntoView({block: 'center'}); done.focus({preventScroll: true}); }, 300);
+    return;
+  }
+  // Deadline passed: close the form automatically.
+  const dl = Date.parse(f.dataset.deadline || '');
+  if (dl && Date.now() > dl) {
+    f.innerHTML = '<div class="af-sec">Submission is closed</div><p>The abstract deadline has passed. For questions, please write to <a href="mailto:info@pharmatechuni.uz">info@pharmatechuni.uz</a>.</p>';
+    return;
+  }
+
+  const fileOk = () => {
+    if (!fileIn) return '';
+    const file = fileIn.files[0];
+    if (!file) return 'Please attach your abstract (Word file).';
+    if (!/\\.docx?$/i.test(file.name)) return 'Please attach a Word file (.doc or .docx).';
+    if (file.size > maxMb * 1024 * 1024) return 'The file is larger than ' + maxMb + ' MB. Please make it smaller (e.g. remove large pictures).';
+    return '';
+  };
+  if (fileIn) {
+    const pick = () => {
+      const file = fileIn.files[0];
+      drop.classList.toggle('has', !!file);
+      drop.querySelector('.af-fname').textContent = file ? file.name + ' (' + Math.max(1, Math.round(file.size / 1024)) + ' KB)' : '';
+      const err = file ? fileOk() : '';
+      fileIn.setCustomValidity(err);
+      drop.classList.toggle('bad', !!err);
+      if (err) show('err', err); else if (msg.classList.contains('err')) show('', '');
+    };
+    fileIn.addEventListener('change', pick);
+    ['dragover', 'dragenter'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, () => drop.classList.remove('over')));
+    drop.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) { fileIn.files = e.dataTransfer.files; pick(); } });
+  }
+  f.addEventListener('input', e => { if (e.target.checkValidity && e.target.checkValidity()) e.target.removeAttribute('aria-invalid'); });
+  f.addEventListener('change', e => { if (e.target.checkValidity && e.target.checkValidity()) e.target.removeAttribute('aria-invalid'); });
+
+  window.addEventListener('pageshow', () => { const b = f.querySelector('[type=submit]'); if (b && b.disabled) { b.disabled = false; b.textContent = 'Submit'; show('', ''); } });
+  f.addEventListener('submit', e => {
     e.preventDefault();
-    const ep = (f.dataset.endpoint || '').trim();
-    if (!ep) return show('err', 'Online submission is not open yet. Please try again later.');
-    if (!f.reportValidity()) return;
-    const fields = [], rec = {};
-    for (const el of f.elements) {
-      if (!el.name || el.type === 'file' || el.type === 'submit') continue;
-      const lab = el.type === 'checkbox' ? 'Confirmed: original work, supervisor agrees' : ((f.querySelector('label[for="' + el.id + '"]') || el.closest('label') || {}).textContent || el.name).replace('*', '').trim().slice(0, 80);
-      const v = el.type === 'checkbox' ? (el.checked ? 'Yes' : 'No') : el.value.trim();
-      fields.push([lab, v]); rec[el.name] = v;
+    const to = (f.dataset.endpoint || '').trim().replace(/^https?:\\/\\/formsubmit\\.co\\/(ajax\\/)?/i, '').replace(/[^\\w.@+-]/g, '');
+    if (!to) return show('err', 'Online submission is not open yet. Please try again later.');
+    if (fileIn) fileIn.setCustomValidity(fileOk());
+    const bad = [...f.elements].filter(el => el.willValidate && !el.checkValidity());
+    f.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
+    bad.forEach(el => el.setAttribute('aria-invalid', 'true'));
+    if (bad.length) {
+      const first = bad[0];
+      show('err', (first === fileIn ? fileOk() : 'Please check: ' + label(first) + '.') + (bad.length > 1 ? ' ' + bad.length + ' fields need attention (marked in red).' : ''));
+      first.focus();
+      return;
     }
-    const val = n => rec[n] || '';
-    const fname = [val('track'), val('format'), val('lastName').replace(/\\s+/g, '')].join('_') + '.docx';
-    const btn = f.querySelector('[type=submit]'), label = btn.textContent;
-    btn.disabled = true; btn.textContent = 'Sending…'; show('', '');
-    try {
-      if (!/^https?:/i.test(ep) || /formsubmit\\.co/i.test(ep)) {
-        const to = ep.replace(/^https?:\\/\\/formsubmit\\.co\\/(ajax\\/)?/i, '');
-        const body = {_subject: 'Conference application: ' + val('lastName') + ' ' + val('firstName') + ' (' + val('track') + ', ' + val('format') + ')', _template: 'table', _captcha: 'false', _replyto: val('email')};
-        fields.forEach(([k, v]) => { body[k] = v; });
-        body['Expected file name'] = fname;
-        body.DATA = 'DATA>>' + JSON.stringify(Object.assign({received: new Date().toISOString(), fileName: fname}, rec)) + '<<DATA';
-        const r = await fetch('https://formsubmit.co/ajax/' + to.replace(/[^\\w.@+-]/g, ''), {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'}, body: JSON.stringify(body)});
-        const res = await r.json();
-        if (!r.ok || String(res.success) !== 'true') throw new Error(res.message || 'error');
-      } else if (/script\\.google/i.test(ep)) {
-        const r = await fetch(ep, {method: 'POST', body: JSON.stringify({fields, track: val('track'), format: val('format'), lastName: val('lastName'), email: val('email'), file: null})});
-        const res = await r.json();
-        if (!res.ok) throw new Error(res.error || 'error');
-      } else {
-        await fetch(ep, {method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'text/plain'}, body: JSON.stringify(Object.assign({received: new Date().toISOString(), fileName: fname}, rec))});
-      }
-      f.reset();
-      show('ok', 'Thank you, your details have been received. Now upload your abstract file, named ' + fname + '.');
-      const up = document.getElementById('upload');
-      if (up) { up.classList.add('go'); const fn = up.querySelector('.fname'); if (fn) fn.textContent = fname; up.scrollIntoView({behavior: 'smooth', block: 'center'}); }
-    } catch (err) {
-      show('err', 'Sorry, sending failed. Please try again, or write to info@pharmatechuni.uz.');
-    } finally { btn.disabled = false; btn.textContent = label; }
+    if (f.elements._honey && f.elements._honey.value) return;
+    const v = n => ((f.elements[n] || {}).value || '').trim();
+    const ref = 'PTU27-' + (Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 4)).toUpperCase();
+    const surname = v('lastName').normalize('NFD').replace(/[^\\w-]/g, '') || 'Surname';
+    const ext = fileIn ? fileIn.files[0].name.match(/\\.docx?$/i)[0].toLowerCase() : '.docx';
+    const fname = [v('track'), v('format'), surname, ref].join('_') + ext;
+
+    // Build the e-mail: readable labels, file renamed to Track_Format_Surname_REF.docx.
+    const out = document.createElement('form');
+    out.method = 'post'; out.enctype = 'multipart/form-data'; out.hidden = true;
+    out.action = 'https://formsubmit.co/' + to;
+    const add = (n, val) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = val; out.appendChild(i); };
+    const back = location.href.split('#')[0].split('?')[0];
+    add('_subject', 'Abstract ' + ref + ': ' + v('lastName') + ' ' + v('firstName') + ' (' + v('track') + ', ' + v('format') + ')');
+    add('_template', 'table');
+    add('_captcha', 'false');
+    add('_replyto', v('email'));
+    add('_next', back + '?submitted=' + ref + '#apply');
+    add('_autoresponse', 'Thank you for submitting your abstract "' + v('title') + '" to the 2nd International Student Conference 2027 (22-23 April 2027, Tashkent). Your reference number is ' + ref + '. You will be notified about acceptance by 10 March 2027. Questions: info@pharmatechuni.uz');
+    add('Reference', ref);
+    const rec = {reference: ref, fileName: fname};
+    for (const el of f.elements) {
+      if (!el.name || el.name[0] === '_' || el.type === 'file' || el.type === 'submit') continue;
+      const val = el.type === 'checkbox' ? (el.checked ? 'Yes' : 'No') : el.value.trim();
+      add(label(el), val); rec[el.name] = val;
+    }
+    add('Abstract file', fname);
+    add('Data', 'DATA>>' + JSON.stringify(rec) + '<<DATA');
+    if (fileIn) {
+    const fi = document.createElement('input'); fi.type = 'file'; fi.name = 'attachment';
+    try { const dt = new DataTransfer(); dt.items.add(new File([fileIn.files[0]], fname, {type: fileIn.files[0].type})); fi.files = dt.files; }
+    catch (err) { fi.files = fileIn.files; }
+    out.appendChild(fi);
+    }
+    document.body.appendChild(out);
+    const btn = f.querySelector('[type=submit]');
+    btn.disabled = true; btn.textContent = 'Sending…';
+    show('info', 'Sending your details and file. Please wait, this can take a few seconds…');
+    out.submit();
   });
 });`;
 const ICON_CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14zm0-12H5V6h14z"/><rect x="7" y="12" width="5" height="5" fill="currentColor"/></svg>';
@@ -965,8 +1031,8 @@ function elementPanel() {
   }
   const form = s.closest('form');
   if (form) { const ep = form.getAttribute('data-endpoint') || '';
-    h += `<h4>Where answers go</h4><label>Your PTU e-mail (or a Power Automate address)</label><input type="text" data-formep="${form.dataset.eid}" value="${esc(ep)}" placeholder="name@pharmatechuni.uz">
-      <p class="hint">${!ep ? 'Not connected yet, so visitors see "not open yet". Type your @pharmatechuni.uz e-mail here and Publish. The first application sends you an "Activate" e-mail: click it once.' : /script\.google/i.test(ep) ? 'Answers go to a Google Sheet.' : /^https?:/i.test(ep) && !/formsubmit/i.test(ep) ? '✓ Answers go to your Power Automate flow (Excel / SharePoint).' : '✓ Each application arrives as an e-mail in ' + esc(ep) + '.'}</p>`; }
+    h += `<h4>Where answers go</h4><label>Your PTU e-mail (applications and files arrive here)</label><input type="text" data-formep="${form.dataset.eid}" value="${esc(ep)}" placeholder="name@pharmatechuni.uz">
+      <p class="hint">${!ep ? 'Not connected yet, so visitors see "not open yet". Type your @pharmatechuni.uz e-mail here and Publish. The first application sends you an "Activate" e-mail: click it once.' : '✓ Each application arrives as one e-mail in ' + esc(ep) + ', with the abstract file attached and a reference number.'}</p>`; }
   if (tag === 'IMG' && !s.closest('.ph')) h += `<div style="margin-top:8px"><button class="sm" data-act="phwrap">🅣 Put text on top of this photo</button></div>`;
   const ph = s.closest('.ph');
   if (ph) { const pos = ['mid', 'top', 'left'].find(c => ph.classList.contains(c)) || '';
