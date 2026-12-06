@@ -685,7 +685,7 @@ const BLOCKS_CSS = `/* Blocks added with the Website Editor */
 .af-msg.ok{display:block;background:#eaf6e4;color:#1d5a36}
 .af-msg.err{display:block;background:#fdecea;color:#8a1c14}
 @media (max-width:820px){.af-grid,.af-grid.two{grid-template-columns:minmax(0,1fr)}}`;
-const FORM_JS = `/* Abstract form: details + Word file are sent together as ONE e-mail to the organizers
+const FORM_JS = `/* Abstract form: details + abstract file (.docx or .pdf) are sent together as ONE e-mail to the organizers
    (data-endpoint = organizer e-mail address, delivered by FormSubmit), under a reference number.
    The applicant gets a confirmation e-mail with the same reference. */
 document.querySelectorAll('form.af').forEach(f => {
@@ -721,8 +721,8 @@ document.querySelectorAll('form.af').forEach(f => {
   const fileOk = () => {
     if (!fileIn) return '';
     const file = fileIn.files[0];
-    if (!file) return 'Please attach your abstract (Word file).';
-    if (!/\\.docx?$/i.test(file.name)) return 'Please attach a Word file (.doc or .docx).';
+    if (!file) return 'Please attach your abstract (.docx or .pdf file).';
+    if (!/\\.(docx|pdf)$/i.test(file.name)) return 'Only .docx (Word) or .pdf files are accepted. Please save your abstract in one of these formats.';
     if (file.size > maxMb * 1024 * 1024) return 'The file is larger than ' + maxMb + ' MB. Please make it smaller (e.g. remove large pictures).';
     return '';
   };
@@ -748,7 +748,6 @@ document.querySelectorAll('form.af').forEach(f => {
   f.addEventListener('submit', e => {
     e.preventDefault();
     const to = (f.dataset.endpoint || '').trim().replace(/^https?:\\/\\/formsubmit\\.co\\/(ajax\\/)?/i, '').replace(/[^\\w.@+-]/g, '');
-    if (!to) return show('err', 'Online submission is not open yet. Please try again later.');
     if (fileIn) fileIn.setCustomValidity(fileOk());
     const bad = [...f.elements].filter(el => el.willValidate && !el.checkValidity());
     f.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
@@ -759,11 +758,12 @@ document.querySelectorAll('form.af').forEach(f => {
       first.focus();
       return;
     }
+    if (!to) return show('err', 'Submission is not connected yet: the organizers still need to enter their e-mail address (editor: click the form, then "Where answers go"). Please try again later.');
     if (f.elements._honey && f.elements._honey.value) return;
     const v = n => ((f.elements[n] || {}).value || '').trim();
     const ref = 'PTU27-' + (Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 4)).toUpperCase();
     const surname = v('lastName').normalize('NFD').replace(/[^\\w-]/g, '') || 'Surname';
-    const ext = fileIn ? fileIn.files[0].name.match(/\\.docx?$/i)[0].toLowerCase() : '.docx';
+    const ext = fileIn ? fileIn.files[0].name.match(/\\.(docx|pdf)$/i)[0].toLowerCase() : '.docx';
     const fname = [v('track'), v('format'), surname, ref].join('_') + ext;
 
     // Build the e-mail: readable labels, file renamed to Track_Format_Surname_REF.docx.
