@@ -701,8 +701,9 @@ document.querySelectorAll('form.af').forEach(f => {
     return ((l && l.textContent) || el.name).replace('*', '').replace(/\\s+/g, ' ').trim().slice(0, 60);
   };
 
-  // Returned from a successful submission: show the thank-you panel.
   const qs = new URLSearchParams(location.search);
+  if (qs.get('delivered')) return; // this copy runs inside the hidden delivery frame
+  // Returned from a successful submission (older flow): show the thank-you panel.
   if (qs.get('submitted') && done && f.closest('.formwrap')) {
     done.hidden = false;
     done.querySelector('.af-ref').textContent = qs.get('submitted').replace(/[^\\w-]/g, '');
@@ -776,7 +777,7 @@ document.querySelectorAll('form.af').forEach(f => {
     add('_template', 'table');
     add('_captcha', 'false');
     add('_replyto', v('email'));
-    add('_next', back + '?submitted=' + ref + '#apply');
+    add('_next', back + '?delivered=' + ref);
     add('_autoresponse', 'Thank you for submitting your abstract "' + v('title') + '" to the 2nd International Student Conference 2027 (22-23 April 2027, Tashkent). Your reference number is ' + ref + '. You will be notified about acceptance by 10 March 2027. Questions: info@pharmatechuni.uz');
     add('Reference', ref);
     const rec = {reference: ref, fileName: fname};
@@ -786,20 +787,46 @@ document.querySelectorAll('form.af').forEach(f => {
       add(label(el), val); rec[el.name] = val;
     }
     add('Abstract file', fname);
-    add('Data (for Excel)', 'DATA>>' + btoa(unescape(encodeURIComponent(JSON.stringify(rec)))) + '<<DATA');
+    add('Data (for Excel)', 'DATA[[' + btoa(unescape(encodeURIComponent(JSON.stringify(rec)))) + ']]DATA');
     if (fileIn) {
     const fi = document.createElement('input'); fi.type = 'file'; fi.name = 'attachment';
     try { const dt = new DataTransfer(); dt.items.add(new File([fileIn.files[0]], fname, {type: fileIn.files[0].type})); fi.files = dt.files; }
     catch (err) { fi.files = fileIn.files; }
     out.appendChild(fi);
     }
+    // Send in a hidden frame: the applicant sees the thank-you at once, delivery finishes in the background.
+    const frameName = 'af-frame-' + ref;
+    const frame = document.createElement('iframe');
+    frame.name = frameName; frame.title = 'Sending'; frame.hidden = true; frame.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(frame);
+    out.target = frameName;
     document.body.appendChild(out);
-    const btn = f.querySelector('[type=submit]');
-    btn.disabled = true; btn.textContent = 'Sending…';
-    show('info', 'Sending your details and file…');
-    const ov = document.createElement('div'); ov.className = 'af-wait'; ov.setAttribute('role', 'status');
-    ov.innerHTML = '<div><span class="af-spin" aria-hidden="true"></span><b>Sending your application…</b><p>Your details and abstract are being delivered. This usually takes 5 to 15 seconds. Please do not close or reload this page.</p></div>';
-    document.body.appendChild(ov);
+    const wrap = f.closest('.formwrap') || f;
+    let st = done && done.querySelector('.af-status');
+    if (done && !st) { st = document.createElement('p'); st.className = 'af-status'; st.setAttribute('role', 'status'); done.appendChild(st); }
+    const setSt = (c, t) => { if (st) { st.className = 'af-status ' + c; st.innerHTML = t; } };
+    if (done) {
+      done.querySelector('.af-ref').textContent = ref;
+      done.hidden = false; wrap.hidden = true;
+      done.scrollIntoView({block: 'center'}); done.focus({preventScroll: true});
+    } else { show('info', 'Sending your details and file…'); }
+    setSt('busy', '<span class="af-spin sm" aria-hidden="true"></span> Uploading your file. Please keep this page open for a few more seconds…');
+    let finished = false;
+    const leaveWarn = e => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', leaveWarn);
+    const finish = ok => {
+      if (finished) return; finished = true;
+      window.removeEventListener('beforeunload', leaveWarn);
+      if (ok) { setSt('ok', '✓ Delivered. Your details and file have reached the organizers. You can close this page.'); if (!done) show('ok', 'Thank you, your application ' + ref + ' has been delivered.'); }
+      else setSt('err', 'We could not confirm the delivery. Please write to <a href="mailto:info@pharmatechuni.uz">info@pharmatechuni.uz</a> with your reference number ' + ref + ' and attach your file.');
+    };
+    frame.addEventListener('load', () => {
+      let href = '';
+      try { href = frame.contentWindow.location.href; } catch (err) { setTimeout(() => finish(false), 20000); return; } // FormSubmit page shown instead of our page: wait briefly for its redirect
+      if (href.indexOf('delivered=' + ref) > -1) finish(true);
+    });
+    setTimeout(() => { if (!finished) setSt('busy', '<span class="af-spin sm" aria-hidden="true"></span> Still uploading (slow connection). Please keep this page open…'); }, 30000);
+    setTimeout(() => finish(false), 180000);
     out.submit();
   });
 });`;
