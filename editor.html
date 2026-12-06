@@ -792,7 +792,7 @@ const BLOCKS_CSS = `/* Blocks added with the Website Editor */
 .af-msg.ok{display:block;background:#eaf6e4;color:#1d5a36}
 .af-msg.err{display:block;background:#fdecea;color:#8a1c14}
 @media (max-width:820px){.af-grid,.af-grid.two{grid-template-columns:minmax(0,1fr)}}`;
-const FORM_JS = `/* form-version: 11 (instant send in a hidden frame, confirmed delivery, fallback) */
+const FORM_JS = `/* form-version: 12 (instant send in a hidden frame; if the e-mail service asks for a check, the page itself goes there automatically and comes back) */
 /* Abstract form: details + abstract file (.docx or .pdf) are sent together as ONE e-mail to the organizers
    (data-endpoint = organizer e-mail address, delivered by FormSubmit), under a reference number.
    The applicant sees the reference number on the page. */
@@ -810,7 +810,22 @@ document.querySelectorAll('form.af').forEach(f => {
   };
 
   const qs = new URLSearchParams(location.search);
-  if (qs.get('delivered')) return; // this copy runs inside the hidden delivery frame
+  if (qs.get('delivered')) {
+    if (window.top !== window) return; // this copy runs inside the hidden delivery frame
+    // Came back from the e-mail service in this tab: the application is delivered.
+    const ref = qs.get('delivered').replace(/[^\\w-]/g, '').slice(0, 20);
+    const wrap = f.closest('.formwrap') || f;
+    if (done) {
+      done.querySelector('.af-ref').textContent = ref;
+      let st = done.querySelector('.af-status');
+      if (!st) { st = document.createElement('p'); st.setAttribute('role', 'status'); done.appendChild(st); }
+      st.className = 'af-status ok'; st.textContent = '✓ Delivered. Your details and file have reached the organizers. You can close this page.';
+      done.hidden = false; wrap.hidden = true;
+    } else show('ok', 'Thank you, your application ' + ref + ' has been delivered.');
+    history.replaceState(null, '', location.pathname + '#apply');
+    setTimeout(() => { (done || f).scrollIntoView({block: 'center'}); if (done) done.focus({preventScroll: true}); }, 300);
+    return;
+  }
   // Returned from a successful submission (older flow): show the thank-you panel.
   if (qs.get('submitted') && done && f.closest('.formwrap')) {
     done.hidden = false;
@@ -936,14 +951,17 @@ document.querySelectorAll('form.af').forEach(f => {
       setSt('ok', '✓ Delivered. Your details and file have reached the organizers. You can close this page.');
       if (!done) show('ok', 'Thank you, your application ' + ref + ' has been delivered.');
     };
-    // 3) the e-mail service showed its own page (a check or an error) instead: let the applicant finish it.
+    // 3) the e-mail service showed its own page (a security check) instead. A check cannot be completed inside a
+    //    hidden frame, so send the same application again in this tab: the applicant completes the check there
+    //    and the service brings them straight back here, where "Delivered" is shown.
     const problem = () => {
       if (state === 'delivered' || state === 'problem') return; state = 'problem';
       window.removeEventListener('beforeunload', leaveWarn);
-      setSt('err', 'Almost done: the e-mail service needs one more step. <button type="button" class="btn af-finish">Finish sending</button><br><span class="small">A new tab opens. Complete it, then you can close it. Your reference number stays ' + ref + '.</span>');
-      const fb = st && st.querySelector('.af-finish');
-      if (fb) fb.onclick = () => { out.target = '_blank'; out.submit(); setSt('ok', '✓ Opened in a new tab. Please complete it there. If you have problems, write to <a href="mailto:info@pharmatechuni.uz">info@pharmatechuni.uz</a> with reference ' + ref + '.'); };
+      if (/[?&]debug\\b/.test(location.search)) { setSt('err', 'DEBUG: the e-mail service showed its own page (see the box below). Without ?debug=1 the page now continues there automatically. <button type="button" class="btn af-finish">Continue</button>'); const fb = st && st.querySelector('.af-finish'); if (fb) fb.onclick = go; return; }
+      setSt('busy', spin + 'One last step: the e-mail service may ask you to confirm you are not a robot. Taking you there now, then you come back here automatically…');
+      setTimeout(go, 1800);
     };
+    const go = () => { frame.remove(); out.target = '_self'; out.submit(); };
     frame.addEventListener('load', () => {
       let href = '';
       try { href = frame.contentWindow.location.href; } catch (err) { return problem(); }
