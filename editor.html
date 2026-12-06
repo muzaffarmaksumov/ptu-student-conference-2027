@@ -139,6 +139,21 @@ const EDIT_CSS = `html{scroll-behavior:auto!important}
 #ed-drop{position:absolute;z-index:2147483645;background:#2563eb;pointer-events:none;border-radius:2px;display:none;box-shadow:0 0 0 2px rgba(37,99,235,.25)}
 body.ed-dragging,body.ed-dragging *{cursor:grabbing!important;user-select:none!important}
 .af-drop input{pointer-events:none!important}`;
+const RESP_CSS = `/* Keeps moved and resized items tidy on every screen size (Website Editor) */
+html,body{overflow-x:clip}
+img,video,iframe,table{max-width:100%}
+[data-moved],[data-sized]{max-width:100%!important;box-sizing:border-box}
+.banner-text>p,.banner-text>h1,.banner-text>h2,.banner-text>h3{margin-left:0;margin-right:0;text-align:inherit}
+@media (max-width:980px){.two{grid-template-columns:minmax(0,1fr)!important;gap:32px}}
+@media (min-width:761px) and (max-width:980px){.bar .wrap{flex-wrap:wrap;gap:0;padding-top:8px;position:relative}.nav{width:100%;margin:0 -10px;padding-bottom:4px}.nav a.nav-apply{position:absolute;top:8px;right:24px;margin:0;padding:9px 16px}}
+@media (max-width:900px){[data-moved]{left:0!important;top:0!important;right:auto!important;bottom:auto!important;transform:none!important}}
+@media (max-width:700px){[data-sized]:not(img){width:auto!important;margin-left:0!important;margin-right:0!important}[data-sized]{min-height:0!important}img[data-sized]{height:auto!important}}`;
+// Big text sizes shrink smoothly on smaller screens instead of overflowing (40px stays 40px on a computer, about 25px on a phone).
+function fluidFs(v) {
+  const m = /^\s*(\d+(?:\.\d+)?)px\s*$/.exec(v || ''); if (!m) return v;
+  const n = +m[1]; if (n <= 20) return v;
+  return `clamp(${Math.max(16, Math.round(n * .6))}px, ${(n / 14.4).toFixed(2)}vw, ${n}px)`;
+}
 const LAYOUT_PROPS = ['position', 'left', 'top', 'z-index', 'width', 'max-width', 'min-height', 'height', 'margin-left', 'margin-right', 'padding-top', 'padding-bottom'];
 const LS = {settings: 'siteEditor.settings', token: 'siteEditor.token', draft: 'siteEditor.draft'};
 
@@ -395,6 +410,7 @@ function setAttr(eid, name, val) {
   commit();
 }
 function setStyle(eid, prop, val, doCommit = true) {
+  if (prop === 'font-size') val = fluidFs(val);
   both(eid, e => {
     if (val === '' || val == null) e.style.removeProperty(prop); else e.style.setProperty(prop, val);
     if (!e.getAttribute('style')) e.removeAttribute('style');
@@ -603,7 +619,46 @@ function startFree(e) {
   if (!el.style.zIndex) el.style.zIndex = '5';
   const L0 = parseFloat(el.style.left) || 0, T0 = parseFloat(el.style.top) || 0;
   trackMouse(e, (dx, dy) => { el.style.left = Math.round(L0 + dx) + 'px'; el.style.top = Math.round(T0 + dy) + 'px'; },
-    () => { copyStyles(el, eid, ['position', 'left', 'top', 'z-index']); toast('Moved. Check the 📱 phone view too. "↺ Reset" puts it back.', 3500); });
+    () => {
+      if (anchorMoved(el)) { toast('Moved into this part of the page, so it stays in place on every screen. Undo if needed.', 4000); return; }
+      copyStyles(el, eid, ['position', 'left', 'top', 'z-index']); pctLeft(el, eid);
+      toast('Moved. On phones and tablets it goes back into the normal flow so nothing overlaps. "↺ Reset" puts it back.', 4500);
+    });
+}
+// Content width of an element's parent (what left:% and width:% are measured against).
+function boxW(el) {
+  const p = el.parentElement; if (!p) return 0;
+  const cs = p.ownerDocument.defaultView.getComputedStyle(p);
+  return p.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+}
+// Store a sideways move as a share of the box width, so it lands in the same spot on wider and narrower computers.
+function pctLeft(el, eid) {
+  const s = srcEl(eid); if (!s) return;
+  const L = s.style.left, bw = boxW(el);
+  if (/px$/.test(L) && bw > 0) s.style.left = (+(parseFloat(L) / bw * 100).toFixed(2)) + '%';
+  if (s.style.left || s.style.top) s.setAttribute('data-moved', ''); else s.removeAttribute('data-moved');
+  ensureStyle('resp-css', RESP_CSS); commit(); render();
+}
+// When an item is dragged onto another part of the page (e.g. text onto the banner photo),
+// really put it inside that part, in normal flow, instead of floating it there with offsets.
+const TOP_BLOCK = 'section,header,footer,.banner';
+function anchorMoved(el) {
+  const d = el.ownerDocument, w = d.defaultView;
+  if (el.matches(TOP_BLOCK) || /^(BODY|HTML|MAIN)$/.test(el.tagName)) return false;
+  const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + Math.min(r.height / 2, 40);
+  const blocks = [...d.querySelectorAll(TOP_BLOCK)].filter(b => !b.parentElement.closest(TOP_BLOCK) && !b.contains(el) && w.getComputedStyle(b).display !== 'none');
+  const tgt = blocks.find(b => { const q = b.getBoundingClientRect(); return cy >= q.top && cy <= q.bottom && cx >= q.left && cx <= q.right; });
+  if (!tgt) return false;
+  let box = tgt.querySelector('.banner-text') || tgt.querySelector(':scope > .wrap') || tgt;
+  const kids = [...box.children].filter(k => k !== el && k.hasAttribute('data-eid') && !/^(SCRIPT|STYLE|IMG|SVG)$/i.test(k.tagName) && w.getComputedStyle(k).position !== 'absolute');
+  const before = kids.find(k => { const q = k.getBoundingClientRect(); return cy < q.top + q.height / 2; });
+  const s = srcEl(el.getAttribute('data-eid')), sb = srcEl(box.getAttribute('data-eid')), sref = before && srcEl(before.getAttribute('data-eid'));
+  if (!s || !sb || s.contains(sb)) return false;
+  for (const p of ['position', 'left', 'top', 'z-index']) s.style.removeProperty(p);
+  s.removeAttribute('data-moved'); if (!s.getAttribute('style')) s.removeAttribute('style');
+  if (sref) sb.insertBefore(s, sref); else sb.appendChild(s);
+  stamp(); commit(); render();
+  return true;
 }
 // Resize: width from the right edge, height from the bottom edge (shrinking removes empty space first).
 function startResize(e, mode = 'both') {
@@ -631,11 +686,16 @@ function startResize(e, mode = 'both') {
   }, () => {
     if (el.style.paddingTop === pt0 + 'px' && el.style.paddingBottom === pb0 + 'px' && !mh) { /* unchanged paddings: keep them out of the page */ }
     copyStyles(el, eid, ['width', 'max-width', 'height', 'min-height', 'margin-left', 'margin-right', 'padding-top', 'padding-bottom']);
+    const s = srcEl(eid); if (!s) return;
+    const bw = boxW(el);
+    if (/px$/.test(s.style.width) && bw > 0) s.style.width = Math.min(100, +(parseFloat(s.style.width) / bw * 100).toFixed(2)) + '%';
+    if (s.style.width || s.style.minHeight || s.style.paddingTop || s.style.paddingBottom) s.setAttribute('data-sized', ''); else s.removeAttribute('data-sized');
+    ensureStyle('resp-css', RESP_CSS); commit(); render();
   });
 }
 function resetFree() {
   const eid = S.selEid;
-  structural(() => { const s = srcEl(eid); for (const p of LAYOUT_PROPS) s.style.removeProperty(p); if (!s.getAttribute('style')) s.removeAttribute('style'); });
+  structural(() => { const s = srcEl(eid); for (const p of LAYOUT_PROPS) s.style.removeProperty(p); s.removeAttribute('data-moved'); s.removeAttribute('data-sized'); if (!s.getAttribute('style')) s.removeAttribute('style'); });
 }
 function startDrag(e) {
   e.preventDefault(); e.stopPropagation();
@@ -965,8 +1025,51 @@ async function upgradeBlocks() {
     const t = b.querySelector('.banner-text');
     if (t && t.style.width && parseFloat(t.style.width) < 420) { for (const p of ['width', 'min-height', 'max-width']) t.style.removeProperty(p); if (!t.getAttribute('style')) t.removeAttribute('style'); changed = true; }
   }
-  if (changed) { commit(); render(); toast('Updated the page to the newest version of its blocks. Press Publish to put it live.', 5000); }
+  { const st = S.src.getElementById('resp-css'); if (!st || st.textContent !== RESP_CSS) { ensureStyle('resp-css', RESP_CSS); changed = true; } }
+  if (changed) { commit(); render(); }
+  const fixed = await fixOldLayouts();
+  if (changed || fixed) toast('Updated the page to the newest version of its blocks' + (fixed ? ' and made the moved or resized items fit every screen size' : '') + '. Press Publish to put it live.', 6000);
   if (b && !b.style.getPropertyValue('--shade')) await setBannerShade(b);
+}
+// Pages edited with older editors stored moves in pixels, which land in different spots on other screens.
+// Convert them once: into the part of the page they were dropped on, or as a share of the width, plus phone rules.
+async function fixOldLayouts() {
+  for (let i = 0; i < 60; i++) { const d = fdoc(); if (d && d.readyState === 'complete' && d.body && d.body.querySelector('[data-eid]')) break; await new Promise(r => setTimeout(r, 100)); }
+  const d = fdoc(); if (!d || !S.src) return 0;
+  let n = 0;
+  // Whole sections never float over each other.
+  S.src.body.querySelectorAll('[style]').forEach(x => {
+    if (x.matches(TOP_BLOCK) && !x.parentElement.closest(TOP_BLOCK) && (x.style.left || x.style.top)) {
+      for (const p of ['position', 'left', 'top', 'z-index']) x.style.removeProperty(p); if (!x.getAttribute('style')) x.removeAttribute('style'); n++;
+    }
+    if (/px$/.test(x.style.fontSize) && parseFloat(x.style.fontSize) > 20) { x.style.fontSize = fluidFs(x.style.fontSize); n++; }
+  });
+  if (n) { commit(); render(); for (let i = 0; i < 60; i++) { const f = fdoc(); if (f && f !== d && f.readyState === 'complete' && f.body && f.body.querySelector('[data-eid]')) break; await new Promise(r => setTimeout(r, 100)); } }
+  // Items moved onto another part of the page go inside it, one at a time (each move re-renders the page).
+  for (let guard = 0; guard < 40; guard++) {
+    const f = fdoc(); if (!f) break;
+    const el = [...f.querySelectorAll('[data-eid]')].find(e => (e.style.left || e.style.top) && !e.matches(TOP_BLOCK) && e.style.position === 'relative' && !e.dataset.anchorChecked);
+    if (!el) break;
+    el.dataset.anchorChecked = '1';
+    const before = f;
+    if (anchorMoved(el)) { n++; for (let i = 0; i < 60; i++) { const g = fdoc(); if (g && g !== before && g.readyState === 'complete' && g.body && g.body.querySelector('[data-eid]')) break; await new Promise(r => setTimeout(r, 100)); } }
+  }
+  // Old pixel nudges inside a part of the page were made to line items up with each other at one screen width;
+  // they push things over each other everywhere else, so they go back to the normal flow.
+  const f = fdoc(); let m = 0;
+  S.src.body.querySelectorAll('[style]').forEach(s => {
+    const el = f && f.querySelector(`[data-eid="${s.getAttribute('data-eid')}"]`);
+    if ((s.style.left || s.style.top) && !s.hasAttribute('data-moved') && /px$|^$/.test(s.style.left) && /px$|^$/.test(s.style.top)) {
+      for (const p of ['position', 'left', 'top', 'z-index']) s.style.removeProperty(p); m++;
+    }
+    if ((/px$/.test(s.style.width) || s.style.minHeight || s.style.paddingTop || s.style.paddingBottom) && !s.hasAttribute('data-sized') && s.tagName !== 'IMG' || (s.tagName === 'IMG' && /px$/.test(s.style.width) && !s.hasAttribute('data-sized'))) {
+      if (el && /px$/.test(s.style.width)) { const bw = boxW(el); if (bw > 0) s.style.width = Math.min(100, +(parseFloat(s.style.width) / bw * 100).toFixed(2)) + '%'; }
+      s.setAttribute('data-sized', ''); m++;
+    }
+    if (!s.getAttribute('style')) s.removeAttribute('style');
+  });
+  if (m) { commit(); render(); }
+  return n + m;
 }
 // One click: rebuild the top of the page like a classic conference site, keeping the user's texts and photo.
 function arrangeTop() {
@@ -1143,7 +1246,7 @@ function elementPanel() {
   if (tag === 'IMG') h += `<label>How the photo fits its box</label><select data-style="object-fit">${[['', 'Normal'], ['cover', 'Fill the box (edges may be cut)'], ['contain', 'Show the whole photo']].map(([v, l]) => `<option value="${v}" ${s.style.objectFit === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   if (!/^(HTML|BODY|HEAD|MAIN|NAV)$/.test(tag) && !s.closest('nav')) h += `<div style="margin-top:10px"><button class="sm" data-act="insertimg">＋ Add a photo below this</button></div>`;
   const cs = s.style;
-  const num = p => parseFloat(cs.getPropertyValue(p)) || '';
+  const num = p => { const v = cs.getPropertyValue(p), m = /clamp\(.*,\s*([\d.]+)px\)\s*$/.exec(v); return m ? +m[1] : (parseFloat(v) || ''); };
   h += `<details ${cs.length ? 'open' : ''}><summary>Style of this item</summary><div class="grid2">
     <div><label>Text colour</label><div class="row"><input type="color" data-style="color" value="${rgbToHex(cs.color) || '#000000'}"><button class="sm" data-act="unstyle" data-prop="color">none</button></div></div>
     <div><label>Background</label><div class="row"><input type="color" data-style="background-color" value="${rgbToHex(cs.backgroundColor) || '#ffffff'}"><button class="sm" data-act="unstyle" data-prop="background-color">none</button></div></div>
@@ -1354,7 +1457,7 @@ function applyFmt(kind, val) {
       d.execCommand('fontSize', false, '7');
       S.editing.querySelectorAll('font[size="7"], span[style*="xxx-large"]').forEach(x => {
         let sp = x; if (x.tagName === 'FONT') { sp = d.createElement('span'); sp.innerHTML = x.innerHTML; x.replaceWith(sp); }
-        if (val) sp.style.fontSize = val; else sp.style.removeProperty('font-size');
+        if (val) sp.style.fontSize = fluidFs(val); else sp.style.removeProperty('font-size');
       });
     } else if (kind === 'fontName') d.execCommand('fontName', false, val || 'inherit');
     else d.execCommand(kind, false, val);
@@ -1376,6 +1479,7 @@ function tidyLayout() {
       for (const p of LAYOUT_PROPS) if (x.style.getPropertyValue(p)) { x.style.removeProperty(p); n++; }
       if (!x.getAttribute('style')) x.removeAttribute('style');
     });
+    S.src.body.querySelectorAll('[data-moved],[data-sized]').forEach(x => { x.removeAttribute('data-moved'); x.removeAttribute('data-sized'); });
   });
   toast(n ? 'Tidied: all moved and resized items are back in their normal place (' + n + ' changes). Undo brings them back.' : 'Nothing to tidy: no moved or resized items.', 5000);
 }
@@ -1536,7 +1640,7 @@ panel.addEventListener('change', e => {
     if (t.dataset.attr === 'id' || t.dataset.attr === 'class') { render(); }
   } else if (t.dataset.style !== undefined) {
     setStyle(eid, t.dataset.style, t.value === '' ? '' : t.value + (t.dataset.unit || ''));
-    if (t.dataset.style === 'left' || t.dataset.style === 'top') { const s = srcEl(eid); setStyle(eid, 'position', (s.style.left || s.style.top) ? (s.style.position || 'relative') : (s.style.position === 'relative' ? '' : s.style.position)); }
+    if (t.dataset.style === 'left' || t.dataset.style === 'top') { const s = srcEl(eid); setStyle(eid, 'position', (s.style.left || s.style.top) ? (s.style.position || 'relative') : (s.style.position === 'relative' ? '' : s.style.position)); if (s.style.left || s.style.top) { s.setAttribute('data-moved', ''); ensureStyle('resp-css', RESP_CSS); } else s.removeAttribute('data-moved'); commit(); }
   } else if (t.dataset.var) {
     writeVar(t.dataset.var, t.value); commit(); render(); renderPanel();
   } else if (t.dataset.font) {
