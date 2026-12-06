@@ -129,7 +129,11 @@ const EDIT_CSS = `html{scroll-behavior:auto!important}
 [contenteditable=true]{cursor:text}
 [hidden]{display:block!important;opacity:.35!important}
 [hidden]::before{content:"Hidden on the live site";display:block;font:700 12px system-ui;color:#92400e;background:#fef3c7;padding:4px 8px}
-#ed-handle{position:absolute;z-index:2147483646;background:#f59e0b;color:#111;font:700 12px/1.2 system-ui;padding:4px 9px;border-radius:6px 6px 0 0;cursor:grab;user-select:none;box-shadow:0 1px 3px rgba(0,0,0,.3);white-space:nowrap}
+#ed-handle{position:absolute;z-index:2147483646;display:flex;gap:2px;font:700 12px/1.2 system-ui;user-select:none;white-space:nowrap;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+#ed-handle span{background:#f59e0b;color:#111;padding:5px 9px;cursor:grab}
+#ed-handle span:first-child{border-radius:6px 0 0 0}#ed-handle span:last-child{border-radius:0 6px 0 0}
+#ed-handle span:hover{background:#fbbf24}
+#ed-grip{position:absolute;z-index:2147483646;width:14px;height:14px;background:#f59e0b;border:2px solid #fff;border-radius:3px;cursor:nwse-resize;box-shadow:0 1px 3px rgba(0,0,0,.4)}
 #ed-drop{position:absolute;z-index:2147483645;background:#2563eb;pointer-events:none;border-radius:2px;display:none;box-shadow:0 0 0 2px rgba(37,99,235,.25)}
 body.ed-dragging,body.ed-dragging *{cursor:grabbing!important;user-select:none!important}
 .af-drop input{pointer-events:none!important}`;
@@ -287,7 +291,14 @@ function setupFrame() {
   d.documentElement.addEventListener('mouseleave', () => setHover(null));
   d.addEventListener('mousedown', e => {
     if (e.button !== 0) return;
-    if (e.target.id === 'ed-handle') return startDrag(e);
+    const hb = e.target.closest && e.target.closest('#ed-handle [data-h], #ed-grip');
+    if (hb) {
+      if (hb.id === 'ed-grip') return startResize(e);
+      if (hb.dataset.h === 'free') return startFree(e);
+      if (hb.dataset.h === 'slot') return startDrag(e);
+      e.preventDefault(); return resetFree();
+    }
+    if (e.target.closest && e.target.closest('#ed-handle')) return;
     if (S.editing && S.editing.contains(e.target)) return;
     const {el, generated} = pick(e.target);
     if (!el || el === S.editing) return;
@@ -404,9 +415,9 @@ const ACTIONS = {
 
 /* ---------------- images ---------------- */
 function readFile(file) { return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); }); }
-async function imageToDataUrl(file, maxDim = 1600) {
+async function imageToDataUrl(file, maxDim = 1600, force = false) {
   const raw = await readFile(file);
-  if (/svg|gif/.test(file.type) || file.size < 250000) return raw;
+  if (/svg|gif/.test(file.type) || (!force && file.size < 250000)) return raw;
   const img = new Image(); img.src = raw; await img.decode();
   const k = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
   const cv = document.createElement('canvas');
@@ -420,6 +431,11 @@ $('#fileImg').addEventListener('change', async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file || !imgTarget) return;
   const {eid, kind} = imgTarget;
   try {
+    if (kind === 'teamphoto') {
+      const url = await imageToDataUrl(file, 320, true);
+      S.team[imgTarget.i][2] = url; writeTeam(); commit(); render(); renderPanel();
+      toast('Photo added.'); return;
+    }
     if (kind === 'favicon') {
       const url = await imageToDataUrl(file, 128);
       let l = S.src.querySelector('link[rel~="icon"]');
@@ -459,16 +475,23 @@ function teamScript() { return [...S.src.querySelectorAll('script')].find(s => T
 function readTeam() {
   const sc = teamScript(); if (!sc) return null;
   const body = sc.textContent.match(TEAM_RE)[2];
-  const out = []; const re = /\[\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1\s*,\s*(['"`])((?:\\.|(?!\3)[^\\])*)\3\s*\]/g;
+  const out = []; const re = /\[\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1\s*,\s*(['"`])((?:\\.|(?!\3)[^\\])*)\3\s*(?:,\s*(['"`])((?:\\.|(?!\5)[^\\])*)\5\s*)?\]/g;
   const un = s => s.replace(/\\x3c/g, '<').replace(/\\(.)/g, '$1');
-  let m; while ((m = re.exec(body))) out.push([un(m[2]), un(m[4])]);
+  let m; while ((m = re.exec(body))) out.push(m[6] ? [un(m[2]), un(m[4]), un(m[6])] : [un(m[2]), un(m[4])]);
   return out;
 }
 function writeTeam() {
   const sc = teamScript(); if (!sc) return;
   const q = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/</g, '\\x3c').replace(/\n/g, ' ');
-  const body = '\n' + S.team.map(([n, r]) => `    ['${q(n)}', '${q(r)}']`).join(',\n') + '\n  ';
+  const body = '\n' + S.team.map(([n, r, ph]) => ph ? `    ['${q(n)}', '${q(r)}', '${q(ph)}']` : `    ['${q(n)}', '${q(r)}']`).join(',\n') + '\n  ';
   sc.textContent = sc.textContent.replace(TEAM_RE, (_, a, __, c) => a + body + c);
+  // Teach the page to show photos instead of initials (once).
+  if (S.team.some(t => t[2]) && !sc.textContent.includes('av-photo')) {
+    sc.textContent = sc.textContent
+      .replace(/team\.map\(\(\[n, r\]\) =>/, 'team.map(([n, r, p]) =>')
+      .replace('<div class="av" aria-hidden="true">${esc(ini(n))}</div>', '<div class="av" aria-hidden="true">${p ? `<img class="av-photo" src="${p}" alt="">` : esc(ini(n))}</div>');
+    ensureStyle('team-photo-css', '.av{overflow:hidden}.av-photo{width:100%;height:100%;object-fit:cover;display:block}.person .av:has(.av-photo){width:72px;height:72px}');
+  }
 }
 
 /* ---------------- theme ---------------- */
@@ -508,11 +531,64 @@ function placeHandle() {
   const d = fdoc(); if (!d || !d.body) return;
   let h = d.getElementById('ed-handle');
   const el = S.mode === 'edit' && S.selEid && fel(S.selEid);
-  if (!el || el === d.body) { if (h) h.remove(); return; }
-  if (!h) { h = d.createElement('div'); h.id = 'ed-handle'; h.textContent = '✥ Drag to move'; h.title = 'Hold and drag to move this item (with everything inside)'; d.body.appendChild(h); }
+  let g = d.getElementById('ed-grip');
+  if (!el || el === d.body) { if (h) h.remove(); if (g) g.remove(); return; }
+  const moved = !!(el.style.left || el.style.top || el.style.width || el.style.minHeight);
+  const html = `<span data-h="free" title="Hold and drag: put it exactly where you want, also on top of a photo">✋ Move freely</span><span data-h="slot" title="Hold and drag: put it before or after another item">⇅ Move to another place</span>${moved ? '<span data-h="reset" title="Undo free moving and resizing of this item">↺ Reset</span>' : ''}`;
+  if (!h) { h = d.createElement('div'); h.id = 'ed-handle'; d.body.appendChild(h); }
+  if (h.innerHTML !== html) h.innerHTML = html;
+  if (!g) { g = d.createElement('div'); g.id = 'ed-grip'; g.title = 'Drag to make it bigger or smaller'; d.body.appendChild(g); }
   const r = el.getBoundingClientRect(), w = d.defaultView;
   h.style.left = (r.left + w.scrollX) + 'px';
-  h.style.top = Math.max(0, r.top + w.scrollY - 24) + 'px';
+  h.style.top = Math.max(0, r.top + w.scrollY - 26) + 'px';
+  g.style.left = (r.right + w.scrollX - 8) + 'px';
+  g.style.top = (r.bottom + w.scrollY - 8) + 'px';
+}
+// Free move: follow the mouse pixel by pixel (position:relative + left/top).
+function trackMouse(e, onMove, onEnd) {
+  e.preventDefault(); e.stopPropagation();
+  const d = fdoc(), w = d.defaultView; let done = false;
+  const sy0 = w.scrollY, x0 = e.clientX, y0 = e.clientY;
+  d.body.classList.add('ed-dragging');
+  const move = ev => {
+    if (ev.clientY < 40) w.scrollBy(0, -16); else if (ev.clientY > w.innerHeight - 40) w.scrollBy(0, 16);
+    onMove(ev.clientX - x0, ev.clientY - y0 + (w.scrollY - sy0)); placeHandle();
+  };
+  const end = () => {
+    if (done) return; done = true;
+    d.removeEventListener('mousemove', move, true); d.removeEventListener('mouseup', end, true); window.removeEventListener('mouseup', end, true);
+    d.body.classList.remove('ed-dragging'); onEnd(); placeHandle();
+  };
+  d.addEventListener('mousemove', move, true); d.addEventListener('mouseup', end, true); window.addEventListener('mouseup', end, true);
+}
+function copyStyles(el, eid, props) {
+  const s = srcEl(eid); if (!s) return;
+  for (const p of props) { const v = el.style.getPropertyValue(p); if (v) s.style.setProperty(p, v); else s.style.removeProperty(p); }
+  if (!s.getAttribute('style')) s.removeAttribute('style');
+  commit(); if (S.tab === 'element') renderPanel();
+}
+function startFree(e) {
+  const eid = S.selEid, el = fel(eid); if (!el) return;
+  finishEditing(true);
+  const w = fdoc().defaultView;
+  if (w.getComputedStyle(el).position === 'static') el.style.position = 'relative';
+  if (!el.style.zIndex) el.style.zIndex = '5';
+  const L0 = parseFloat(el.style.left) || 0, T0 = parseFloat(el.style.top) || 0;
+  trackMouse(e, (dx, dy) => { el.style.left = Math.round(L0 + dx) + 'px'; el.style.top = Math.round(T0 + dy) + 'px'; },
+    () => { copyStyles(el, eid, ['position', 'left', 'top', 'z-index']); toast('Moved. Check the 📱 phone view too. "↺ Reset" puts it back.', 3500); });
+}
+function startResize(e) {
+  const eid = S.selEid, el = fel(eid); if (!el) return;
+  finishEditing(true);
+  const w0 = el.getBoundingClientRect().width, h0 = el.getBoundingClientRect().height, isImg = el.tagName === 'IMG';
+  trackMouse(e, (dx, dy) => {
+    el.style.width = Math.max(20, Math.round(w0 + dx)) + 'px'; el.style.maxWidth = 'none';
+    if (isImg) { el.style.height = 'auto'; } else el.style.minHeight = Math.max(10, Math.round(h0 + dy)) + 'px';
+  }, () => copyStyles(el, eid, ['width', 'max-width', 'height', 'min-height']));
+}
+function resetFree() {
+  const eid = S.selEid;
+  structural(() => { const s = srcEl(eid); for (const p of ['position', 'left', 'top', 'z-index', 'width', 'max-width', 'min-height', 'height']) s.style.removeProperty(p); if (!s.getAttribute('style')) s.removeAttribute('style'); });
 }
 function startDrag(e) {
   e.preventDefault(); e.stopPropagation();
@@ -523,9 +599,9 @@ function startDrag(e) {
   d.body.classList.add('ed-dragging');
   let drop = null, done = false;
   const move = ev => {
-    const h = d.getElementById('ed-handle'); if (h) h.style.display = 'none';
+    const h = d.getElementById('ed-handle'), g = d.getElementById('ed-grip'); if (h) h.style.display = 'none'; if (g) g.style.display = 'none';
     let t = d.elementFromPoint(ev.clientX, ev.clientY);
-    if (h) h.style.display = '';
+    if (h) h.style.display = ''; if (g) g.style.display = '';
     drop = null; ind.style.display = 'none';
     if (ev.clientY < 50) w.scrollBy(0, -18); else if (ev.clientY > w.innerHeight - 50) w.scrollBy(0, 18);
     if (t) { const svg = t.closest('svg'); if (svg) t = svg; }
@@ -645,6 +721,16 @@ document.querySelectorAll('form.af').forEach(f => {
 const ICON_CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14zm0-12H5V6h14z"/><rect x="7" y="12" width="5" height="5" fill="currentColor"/></svg>';
 const ICON_CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9v4l3 2M5 3 2 6M19 3l3 3" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const PLACEHOLDER_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="600"><rect width="1600" height="600" fill="#9aa9a0"/><text x="800" y="310" font-family="sans-serif" font-size="44" fill="#fff" text-anchor="middle">Click here, then Replace with a picture</text></svg>');
+const BANNER_CSS = `/* Banner: photo with coloured shape, title, date and button */
+.banner{position:relative;overflow:hidden;min-height:clamp(250px,24vw,340px);display:flex;align-items:center;background:#ccc}
+.banner-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none}
+.banner-shape,.banner-shape2{position:absolute;inset:0}
+.banner-shape2{background:var(--mid,#2f7a45);clip-path:polygon(0 0,60% 0,42% 100%,0 100%)}
+.banner-shape{background:var(--green,#033625);clip-path:polygon(0 0,48% 0,30% 100%,0 100%)}
+.banner-text{position:relative;z-index:1;padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:min(680px,62%);color:#fff}
+.banner-text h1{color:#fff;font-size:clamp(26px,3.2vw,42px);margin:0}
+.banner-date{color:#fff;font-weight:700;font-size:clamp(16px,1.7vw,21px);margin:12px 0 20px}
+@media (max-width:700px){.banner-shape{clip-path:none;opacity:.85}.banner-shape2{display:none}.banner-text{max-width:none}}`;
 const PLAIN_CSS = `/* Plain look: fewer shadows, smaller corners, flatter colours */
 .hero{background:#fff!important}
 .facts,.panel,.person,.map,.file,.map .lab{box-shadow:none!important;border-radius:6px!important}
@@ -786,7 +872,7 @@ function elementPanel() {
     <button class="sm" data-act="up" data-eid="${eid}">↑ Up</button><button class="sm" data-act="down" data-eid="${eid}">↓ Down</button>
     <button class="sm" data-act="dup" data-eid="${eid}">⧉ Duplicate</button><button class="sm" data-act="hide" data-eid="${eid}">${s.hidden ? '👁 Show' : '🙈 Hide'}</button>
     <button class="sm danger" data-act="del" data-eid="${eid}">🗑 Delete</button></div>
-    <p class="hint">To move it anywhere, hold <b>✥ Drag to move</b> on the page and drop it where the blue line shows.</p>`;
+    <p class="hint">On the page, above the orange frame: hold <b>✋ Move freely</b> to put it exactly where you want (also on top of a photo), or hold <b>⇅ Move to another place</b> to drop it between other items. Drag the orange square at the bottom-right corner to resize.</p>`;
   const attrs = [...s.attributes].filter(a => a.name !== 'data-eid' && !UI_ATTRS.includes(a.name));
   h += `<details><summary>Advanced: attributes and HTML</summary>
     ${attrs.map(a => `<div class="row" style="margin:4px 0"><code style="width:90px;overflow:hidden">${esc(a.name)}</code>${a.value.startsWith('data:') ? '<span class="grow hint">(stored file)</span>' : `<input type="text" data-attr="${esc(a.name)}" value="${esc(a.value)}">`}<button class="sm" data-act="rmattr" data-name="${esc(a.name)}">×</button></div>`).join('')}
@@ -818,10 +904,10 @@ function sectionsPanel() {
     <button class="sm" data-act="hide" data-eid="${eid}">${e.hidden ? '👁 Show' : '🙈 Hide'}</button>${movable ? `<button class="sm" data-act="dup" data-eid="${eid}">⧉ Copy</button><button class="sm danger" data-act="del" data-eid="${eid}">🗑</button>` : ''}</div></div>`; }).join('');
   h += `<h4>Add a new section</h4>
     <label>Title</label><input type="text" id="nsTitle" value="New section">
-    <div class="grid2"><div><label>Layout</label><select id="nsLayout"><option value="text">Text</option><option value="two">Text + side box</option><option value="cards">Three cards</option><option value="photo">Photo with text on top</option><option value="programme">Programme (day columns)</option><option value="form">Abstract submission form</option></select></div>
+    <div class="grid2"><div><label>Layout</label><select id="nsLayout"><option value="text">Text</option><option value="two">Text + side box</option><option value="cards">Three cards</option><option value="photo">Photo with text on top</option><option value="programme">Programme (day columns)</option><option value="form">Abstract submission form</option><option value="banner">Top banner: photo, name, date, Apply</option></select></div>
     <div><label>Background</label><select id="nsBg"><option value="">White</option><option value="tint">Tinted</option></select></div></div>
     ${nav ? '<label class="chk"><input type="checkbox" id="nsMenu" checked> Also add it to the menu</label>' : ''}
-    <p class="hint">It goes after the selected section, or at the end.</p>
+    <p class="hint">It goes after the selected section, or at the end. A top banner goes to the very top.</p>
     <button class="pri" data-act="addsec">＋ Add section</button>`;
   if (nav) {
     h += `<h4>Menu links</h4>` + [...nav.querySelectorAll('a')].map(a => `<div class="item"><div class="row"><input type="text" data-menu="text" data-eid="${a.dataset.eid}" value="${esc(a.textContent)}"></div>
@@ -833,8 +919,8 @@ function sectionsPanel() {
 function teamPanel() {
   if (!S.team) S.team = readTeam();
   if (!S.team) return '<div class="note">This page has no team list.</div>';
-  return `<h3>Organizing team</h3><p class="hint">The coloured circles with initials are made automatically from the names.</p>` +
-    S.team.map(([n, r], i) => `<div class="item"><label style="margin-top:0">Name</label><input type="text" data-team="0" data-i="${i}" value="${esc(n)}">
+  return `<h3>Organizing team</h3><p class="hint">Add a photo for each person, or leave it empty to show coloured initials.</p>` +
+    S.team.map(([n, r, ph], i) => `<div class="item"><div class="row">${ph ? `<img src="${esc(ph)}" alt="" style="width:48px;height:48px;border-radius:50%;object-fit:cover">` : ''}<button class="sm" data-act="tphoto" data-i="${i}">📷 ${ph ? 'Change photo' : 'Add photo'}</button>${ph ? `<button class="sm" data-act="tnophoto" data-i="${i}">Remove photo</button>` : ''}</div><label>Name</label><input type="text" data-team="0" data-i="${i}" value="${esc(n)}">
       <label>Role</label><input type="text" data-team="1" data-i="${i}" value="${esc(r)}">
       <div class="row" style="margin-top:6px"><button class="sm" data-act="tup" data-i="${i}">↑</button><button class="sm" data-act="tdown" data-i="${i}">↓</button><button class="sm danger" data-act="tdel" data-i="${i}">🗑 Remove</button></div></div>`).join('') +
     `<button class="pri" data-act="tadd">＋ Add person</button>`;
@@ -957,6 +1043,8 @@ document.addEventListener('click', async e => {
       else { const j = act === 'tup' ? i - 1 : i + 1; if (j < 0 || j >= T.length) return; [T[i], T[j]] = [T[j], T[i]]; }
       writeTeam(); commit(); render(); renderPanel(); break;
     }
+    case 'tphoto': imgTarget = {kind: 'teamphoto', i: +b.dataset.i}; $('#fileImg').click(); break;
+    case 'tnophoto': S.team[+b.dataset.i].length = 2; writeTeam(); commit(); render(); renderPanel(); break;
     case 'tadd': S.team.push(['New person', 'Role']); writeTeam(); commit(); render(); renderPanel(); panel.scrollTop = panel.scrollHeight; break;
     case 'applycss': {
       const css = $('#customCss').value;
@@ -1001,7 +1089,7 @@ panel.addEventListener('input', e => {
 panel.addEventListener('change', e => {
   const t = e.target, eid = S.selEid;
   if (t.id === 'nsLayout') {
-    const ti = $('#nsTitle'), names = {text: 'New section', two: 'New section', cards: 'New section', photo: 'Welcome to Tashkent', programme: 'Programme', form: 'Submit your abstract'};
+    const ti = $('#nsTitle'), names = {text: 'New section', two: 'New section', cards: 'New section', photo: 'Welcome to Tashkent', programme: 'Programme', form: 'Submit your abstract', banner: '2nd PTU International Student Conference 2027'};
     if (Object.values(names).includes(ti.value)) ti.value = names[t.value];
     return;
   }
@@ -1052,21 +1140,24 @@ function addSection() {
   const inner = {
     text: `<div class="wrap"><h2 id="${hid}">${tt}</h2><p>Write your text here.</p></div>`,
     two: `<div class="wrap two"><div><h2 id="${hid}">${tt}</h2><p>Write your text here.</p></div><div class="panel"><h3>Side box</h3><p style="margin:0">Short extra information.</p></div></div>`,
+    banner: `<img class="banner-img" src="${PLACEHOLDER_IMG}" alt=""><div class="banner-shape2"></div><div class="banner-shape"></div><div class="banner-text"><h1 id="${hid}">${tt}</h1><p class="banner-date">22–23 April 2027 · Tashkent, Uzbekistan</p><a class="btn red" href="#submission">Apply</a></div>`,
     photo: `<div class="wrap"><div class="ph mid"><img src="${PLACEHOLDER_IMG}" alt=""><div class="ph-text"><h2 id="${hid}">${tt}</h2><p>Short text on the photo</p></div></div></div>`,
     programme: programmeHtml(tt, hid),
     form: `<div class="wrap"><h2 id="${hid}">${tt}</h2><p>Fill in your details and upload your abstract. Fields marked <span style="color:#c0392b">*</span> are required.</p>${formHtml()}</div>`,
     cards: `<div class="wrap"><h2 id="${hid}">${tt}</h2><div class="formats"><div class="panel fmt"><b>First card</b><span>Short text</span></div><div class="panel fmt"><b>Second card</b><span>Short text</span></div><div class="panel fmt"><b>Third card</b><span>Short text</span></div></div></div>`
   }[layout];
   const sec = S.src.createElement('section');
-  sec.className = 'band' + (bg ? ' ' + bg : ''); sec.id = id; sec.setAttribute('aria-labelledby', hid); sec.innerHTML = inner;
+  sec.className = layout === 'banner' ? 'banner' : 'band' + (bg ? ' ' + bg : ''); sec.id = id; sec.setAttribute('aria-labelledby', hid); sec.innerHTML = inner;
   const main = S.src.querySelector('main') || S.src.body;
   const cur = srcEl(S.selEid)?.closest('main > *');
   const addMenu = $('#nsMenu')?.checked;
   structural(() => {
     if (['photo', 'programme', 'form'].includes(layout)) ensureStyle('blocks-css', BLOCKS_CSS);
     if (layout === 'form') ensureFormScript();
-    if (cur && cur.parentElement === main) cur.after(sec); else main.appendChild(sec);
-    if (addMenu) {
+    if (layout === 'banner') ensureStyle('banner-css', BANNER_CSS);
+    if (layout === 'banner') main.prepend(sec);
+    else if (cur && cur.parentElement === main) cur.after(sec); else main.appendChild(sec);
+    if (addMenu && layout !== 'banner') {
       const nav = S.src.querySelector('nav'); const a = S.src.createElement('a'); a.href = '#' + id; a.textContent = title;
       const links = [...nav.querySelectorAll('a')];
       const after = cur && links.find(l => l.getAttribute('href') === '#' + cur.id);
