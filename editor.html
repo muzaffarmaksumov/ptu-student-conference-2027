@@ -732,7 +732,7 @@ const BLOCKS_CSS = `/* Blocks added with the Website Editor */
 .af-msg.ok{display:block;background:#eaf6e4;color:#1d5a36}
 .af-msg.err{display:block;background:#fdecea;color:#8a1c14}
 @media (max-width:820px){.af-grid,.af-grid.two{grid-template-columns:minmax(0,1fr)}}`;
-const FORM_JS = `/* form-version: 10 (instant send in a hidden frame) */
+const FORM_JS = `/* form-version: 11 (instant send in a hidden frame, confirmed delivery, fallback) */
 /* Abstract form: details + abstract file (.docx or .pdf) are sent together as ONE e-mail to the organizers
    (data-endpoint = organizer e-mail address, delivered by FormSubmit), under a reference number.
    The applicant sees the reference number on the page. */
@@ -863,17 +863,34 @@ document.querySelectorAll('form.af').forEach(f => {
     const mbps = Math.max(0.5, Math.min(((navigator.connection || {}).downlink || 4) / 2, 20));
     const upMs = Math.min(45000, 700 + size * 8 / (mbps * 1000));
     setSt('busy', '<span class="af-spin sm" aria-hidden="true"></span> Sending your file…');
-    let sent = false;
-    const leaveWarn = e => { e.preventDefault(); e.returnValue = ''; };
+    let state = 'sending';
+    const leaveWarn = ev => { ev.preventDefault(); ev.returnValue = ''; };
     window.addEventListener('beforeunload', leaveWarn);
-    const markSent = () => {
-      if (sent) return; sent = true;
+    const spin = '<span class="af-spin sm" aria-hidden="true"></span> ';
+    // 1) after the upload time: tell the applicant it is sent; delivery is confirmed in the background.
+    setTimeout(() => { if (state === 'sending') { state = 'sent'; setSt('busy', spin + '✓ Sent. Confirming delivery, please keep this page open a moment…'); } }, upMs);
+    // 2) the e-mail service sent the browser back to our page = delivered.
+    const delivered = () => {
+      if (state === 'delivered') return; state = 'delivered';
       window.removeEventListener('beforeunload', leaveWarn);
-      setSt('ok', '✓ Sent. Your details and file are on their way to the organizers. You can close this page.');
-      if (!done) show('ok', 'Thank you, your application ' + ref + ' has been sent.');
+      setSt('ok', '✓ Delivered. Your details and file have reached the organizers. You can close this page.');
+      if (!done) show('ok', 'Thank you, your application ' + ref + ' has been delivered.');
     };
-    setTimeout(markSent, upMs);
-    frame.addEventListener('load', () => { try { if (frame.contentWindow.location.href.indexOf('delivered=' + ref) > -1) markSent(); } catch (err) { /* e-mail service page: ignore */ } });
+    // 3) the e-mail service showed its own page (a check or an error) instead: let the applicant finish it.
+    const problem = () => {
+      if (state === 'delivered' || state === 'problem') return; state = 'problem';
+      window.removeEventListener('beforeunload', leaveWarn);
+      setSt('err', 'Almost done: the e-mail service needs one more step. <button type="button" class="btn af-finish">Finish sending</button><br><span class="small">A new tab opens. Complete it, then you can close it. Your reference number stays ' + ref + '.</span>');
+      const fb = st && st.querySelector('.af-finish');
+      if (fb) fb.onclick = () => { out.target = '_blank'; out.submit(); setSt('ok', '✓ Opened in a new tab. Please complete it there. If you have problems, write to <a href="mailto:info@pharmatechuni.uz">info@pharmatechuni.uz</a> with reference ' + ref + '.'); };
+    };
+    frame.addEventListener('load', () => {
+      let href = '';
+      try { href = frame.contentWindow.location.href; } catch (err) { return problem(); }
+      if (href.indexOf('delivered=' + ref) > -1) delivered();
+    });
+    setTimeout(() => { if (state === 'sending' || state === 'sent') problem(); }, 120000);
+    if (/[?&]debug\\b/.test(location.search)) { frame.hidden = false; frame.style.cssText = 'display:block;width:100%;height:520px;border:2px dashed #b20e12;margin-top:12px;background:#fff'; (done || f).appendChild(frame); }
     out.submit();
   });
 });`;
