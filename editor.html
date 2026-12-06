@@ -685,7 +685,8 @@ const BLOCKS_CSS = `/* Blocks added with the Website Editor */
 .af-msg.ok{display:block;background:#eaf6e4;color:#1d5a36}
 .af-msg.err{display:block;background:#fdecea;color:#8a1c14}
 @media (max-width:820px){.af-grid,.af-grid.two{grid-template-columns:minmax(0,1fr)}}`;
-const FORM_JS = `/* Abstract form: details + abstract file (.docx or .pdf) are sent together as ONE e-mail to the organizers
+const FORM_JS = `/* form-version: 7 (instant send in a hidden frame) */
+/* Abstract form: details + abstract file (.docx or .pdf) are sent together as ONE e-mail to the organizers
    (data-endpoint = organizer e-mail address, delivered by FormSubmit), under a reference number.
    The applicant gets a confirmation e-mail with the same reference. */
 document.querySelectorAll('form.af').forEach(f => {
@@ -893,7 +894,9 @@ async function upgradeBlocks() {
   const map = {'banner-css': BANNER_CSS, 'intro-css': INTRO_CSS, 'blocks-css': BLOCKS_CSS};
   let changed = false;
   for (const [id, css] of Object.entries(map)) { const st = S.src.getElementById(id); if (st && st.textContent !== css) { st.textContent = css; changed = true; } }
-  { const fs = S.src.getElementById('abstract-form-js'); if (fs && fs.textContent.trim() !== FORM_JS.trim()) { fs.textContent = '\n' + FORM_JS + '\n'; changed = true; } }
+  { const fs = S.src.getElementById('abstract-form-js'); const ver = s => +((s.match(/form-version:\s*(\d+)/) || [])[1] || 0);
+    // Only ever upgrade the form script, never replace a newer one with an older copy.
+    if (fs && ver(fs.textContent) < ver(FORM_JS)) { fs.textContent = '\n' + FORM_JS + '\n'; changed = true; } }
   const b = S.src.querySelector('section.banner');
   if (b) {
     const t = b.querySelector('.banner-text');
