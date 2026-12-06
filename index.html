@@ -435,7 +435,7 @@ img,video,iframe,table{max-width:100%}
       <p class="small muted">You will also receive a confirmation e-mail with this reference number (please check the spam folder too). You will hear about acceptance by 10 March 2027.</p>
     </div>
     <div class="formwrap">
-      <form class="af" method="post" enctype="multipart/form-data" novalidate="" data-endpoint="h.khojiev@pharmatechuni.uz" data-deadline="2027-02-15T23:59:59+05:00" data-maxmb="5">
+      <form class="af" method="post" enctype="multipart/form-data" novalidate="" data-endpoint="https://ptu-apply.khumoyunkhojiev.workers.dev" data-deadline="2027-02-15T23:59:59+05:00" data-maxmb="5" data-to="h.khojiev@pharmatechuni.uz">
         <div class="af-sec">Personal information</div>
         <div class="af-grid">
           <div class="af-f"><label for="af-firstName">First name <span class="req">*</span></label><input type="text" id="af-firstName" name="firstName" autocomplete="given-name" required=""></div>
@@ -592,10 +592,10 @@ img,video,iframe,table{max-width:100%}
 }
 </script>
 <script id="abstract-form-js">
-/* form-version: 12 (instant send in a hidden frame; if the e-mail service asks for a check, the page itself goes there automatically and comes back) */
+/* form-version: 13 (sends through the conference's own Cloudflare relay + Resend; FormSubmit removed) */
 /* Abstract form: details + abstract file (.docx or .pdf) are sent together as ONE e-mail to the organizers
-   (data-endpoint = organizer e-mail address, delivered by FormSubmit), under a reference number.
-   The applicant sees the reference number on the page. */
+   (data-to = organizer e-mail, data-endpoint = the conference's sending address on Cloudflare), under a reference number.
+   The applicant sees the reference number on the page at once and "Delivered" about a second later. */
 document.querySelectorAll('form.af').forEach(f => {
   const msg = f.querySelector('.af-msg');
   const done = document.getElementById('af-done');
@@ -610,31 +610,6 @@ document.querySelectorAll('form.af').forEach(f => {
   };
 
   const qs = new URLSearchParams(location.search);
-  if (qs.get('delivered')) {
-    if (window.top !== window) return; // this copy runs inside the hidden delivery frame
-    // Came back from the e-mail service in this tab: the application is delivered.
-    const ref = qs.get('delivered').replace(/[^\w-]/g, '').slice(0, 20);
-    const wrap = f.closest('.formwrap') || f;
-    if (done) {
-      done.querySelector('.af-ref').textContent = ref;
-      let st = done.querySelector('.af-status');
-      if (!st) { st = document.createElement('p'); st.setAttribute('role', 'status'); done.appendChild(st); }
-      st.className = 'af-status ok'; st.textContent = '✓ Delivered. Your details and file have reached the organizers. You can close this page.';
-      done.hidden = false; wrap.hidden = true;
-    } else show('ok', 'Thank you, your application ' + ref + ' has been delivered.');
-    history.replaceState(null, '', location.pathname + '#apply');
-    setTimeout(() => { (done || f).scrollIntoView({block: 'center'}); if (done) done.focus({preventScroll: true}); }, 300);
-    return;
-  }
-  // Returned from a successful submission (older flow): show the thank-you panel.
-  if (qs.get('submitted') && done && f.closest('.formwrap')) {
-    done.hidden = false;
-    done.querySelector('.af-ref').textContent = qs.get('submitted').replace(/[^\w-]/g, '');
-    f.closest('.formwrap').hidden = true;
-    history.replaceState(null, '', location.pathname + '#apply');
-    setTimeout(() => { done.scrollIntoView({block: 'center'}); done.focus({preventScroll: true}); }, 300);
-    return;
-  }
   // Deadline passed: close the form automatically.
   const dl = Date.parse(f.dataset.deadline || '');
   if (dl && Date.now() > dl) {
@@ -668,10 +643,12 @@ document.querySelectorAll('form.af').forEach(f => {
   f.addEventListener('input', e => { if (e.target.checkValidity && e.target.checkValidity()) e.target.removeAttribute('aria-invalid'); });
   f.addEventListener('change', e => { if (e.target.checkValidity && e.target.checkValidity()) e.target.removeAttribute('aria-invalid'); });
 
-  window.addEventListener('pageshow', () => { document.querySelectorAll('.af-wait').forEach(x => x.remove()); const b = f.querySelector('[type=submit]'); if (b && b.disabled) { b.disabled = false; b.textContent = 'Submit'; show('', ''); } });
-  f.addEventListener('submit', e => {
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const readB64 = file => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(r.error); r.readAsDataURL(file); });
+  f.addEventListener('submit', async e => {
     e.preventDefault();
-    const to = (f.dataset.endpoint || '').trim().replace(/^https?:\/\/formsubmit\.co\/(ajax\/)?/i, '').replace(/[^\w.@+-]/g, '');
+    const endpoint = (f.dataset.endpoint || '').trim();
+    const to = (f.dataset.to || '').trim();
     if (fileIn) fileIn.setCustomValidity(fileOk());
     const bad = [...f.elements].filter(el => el.willValidate && !el.checkValidity());
     f.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
@@ -682,97 +659,83 @@ document.querySelectorAll('form.af').forEach(f => {
       first.focus();
       return;
     }
-    if (!to) return show('err', 'Submission is not connected yet: the organizers still need to enter their e-mail address (editor: click the form, then "Where answers go"). Please try again later.');
+    if (!/^https:\/\//.test(endpoint) || !/@/.test(to)) return show('err', 'Submission is not open yet. Please try again later or write to info@pharmatechuni.uz.');
     if (f.elements._honey && f.elements._honey.value) return;
     const v = n => ((f.elements[n] || {}).value || '').trim();
     const ref = 'PTU27-' + (Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 4)).toUpperCase();
     const surname = v('lastName').normalize('NFD').replace(/[^\w-]/g, '') || 'Surname';
-    const ext = fileIn ? fileIn.files[0].name.match(/\.(docx|pdf)$/i)[0].toLowerCase() : '.docx';
+    const file = fileIn && fileIn.files[0];
+    const ext = file ? file.name.match(/\.(docx|pdf)$/i)[0].toLowerCase() : '.docx';
     const fname = [v('track'), v('format'), surname, ref].join('_') + ext;
 
-    // Build the e-mail: readable labels, file renamed to Track_Format_Surname_REF.docx.
-    const out = document.createElement('form');
-    out.method = 'post'; out.enctype = 'multipart/form-data'; out.hidden = true;
-    out.action = 'https://formsubmit.co/' + to;
-    const add = (n, val) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = val; out.appendChild(i); };
-    const back = location.href.split('#')[0].split('?')[0];
-    add('_subject', 'Abstract ' + ref + ': ' + v('lastName') + ' ' + v('firstName') + ' (' + v('track') + ', ' + v('format') + ')');
-    add('_template', 'table');
-    add('_captcha', 'false');
-    add('_replyto', v('email'));
-    add('_next', back + '?delivered=' + ref);
-    add('Reference', ref);
+    // The e-mail: a table of answers, the file renamed Track_Format_Surname_REF.docx, and one data line for Excel.
     const rec = {reference: ref, fileName: fname};
+    let rows = '<tr><th align="left">Reference</th><td><b>' + ref + '</b></td></tr>';
     for (const el of f.elements) {
       if (!el.name || el.name[0] === '_' || el.type === 'file' || el.type === 'submit') continue;
       const val = el.type === 'checkbox' ? (el.checked ? 'Yes' : 'No') : el.value.trim();
-      add(label(el), val); rec[el.name] = val;
+      rec[el.name] = val;
+      rows += '<tr><th align="left">' + esc(label(el)) + '</th><td>' + esc(val).replace(/\n/g, '<br>') + '</td></tr>';
     }
-    add('Abstract file', fname);
-    add('Data (for Excel)', 'DATA[[' + btoa(unescape(encodeURIComponent(JSON.stringify(rec)))) + ']]DATA');
-    if (fileIn) {
-    const fi = document.createElement('input'); fi.type = 'file'; fi.name = 'attachment';
-    try { const dt = new DataTransfer(); dt.items.add(new File([fileIn.files[0]], fname, {type: fileIn.files[0].type})); fi.files = dt.files; }
-    catch (err) { fi.files = fileIn.files; }
-    out.appendChild(fi);
-    }
-    // Send in a hidden frame: the applicant sees the thank-you at once, delivery finishes in the background.
-    const frameName = 'af-frame-' + ref;
-    const frame = document.createElement('iframe');
-    frame.name = frameName; frame.title = 'Sending'; frame.hidden = true; frame.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(frame);
-    out.target = frameName;
-    document.body.appendChild(out);
+    rows += '<tr><th align="left">Abstract file</th><td>' + esc(fname) + ' (attached)</td></tr>';
+    const data = 'DATA[[' + btoa(unescape(encodeURIComponent(JSON.stringify(rec)))) + ']]DATA';
+    const subject = 'Abstract ' + ref + ': ' + v('lastName') + ' ' + v('firstName') + ' (' + v('track') + ', ' + v('format') + ')';
+    const html = '<h2 style="font-family:Arial,sans-serif">New abstract ' + ref + '</h2><table cellpadding="6" border="1" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px">' + rows + '</table>'
+      + '<p style="font-family:Arial,sans-serif;font-size:11px;color:#888">Data (for Excel): ' + data + '</p>';
+
+    // Show the thank-you with the reference at once; delivery is confirmed a moment later.
     const wrap = f.closest('.formwrap') || f;
     let st = done && done.querySelector('.af-status');
     if (done && !st) { st = document.createElement('p'); st.className = 'af-status'; st.setAttribute('role', 'status'); done.appendChild(st); }
-    const setSt = (c, t) => { if (st) { st.className = 'af-status ' + c; st.innerHTML = t; } };
+    const setSt = (c, t) => { if (st) { st.className = 'af-status ' + c; st.innerHTML = t; } else show(c === 'busy' ? 'info' : c, t.replace(/<[^>]+>/g, '')); };
+    const spin = '<span class="af-spin sm" aria-hidden="true"></span> ';
     if (done) {
       done.querySelector('.af-ref').textContent = ref;
       done.hidden = false; wrap.hidden = true;
       done.scrollIntoView({block: 'center'}); done.focus({preventScroll: true});
-    } else { show('info', 'Sending your details and file…'); }
-    // The file only has to leave the browser (well under a second for a normal abstract);
-    // the e-mail service then finishes on its own, even if the page is closed.
-    const size = (fileIn && fileIn.files[0] ? fileIn.files[0].size : 0) + 20000;
-    const mbps = Math.max(0.5, Math.min(((navigator.connection || {}).downlink || 4) / 2, 20));
-    const upMs = Math.min(45000, 700 + size * 8 / (mbps * 1000));
-    setSt('busy', '<span class="af-spin sm" aria-hidden="true"></span> Sending your file…');
-    let state = 'sending';
+    }
     const leaveWarn = ev => { ev.preventDefault(); ev.returnValue = ''; };
     window.addEventListener('beforeunload', leaveWarn);
-    const spin = '<span class="af-spin sm" aria-hidden="true"></span> ';
-    // 1) after the upload time: tell the applicant it is sent; delivery is confirmed in the background.
-    setTimeout(() => { if (state === 'sending') { state = 'sent'; setSt('busy', spin + '✓ Sent. Confirming delivery, please keep this page open a moment…'); } }, upMs);
-    // 2) the e-mail service sent the browser back to our page = delivered.
-    const delivered = () => {
-      if (state === 'delivered') return; state = 'delivered';
-      window.removeEventListener('beforeunload', leaveWarn);
+    setSt('busy', spin + 'Sending your details and file…');
+
+    let body;
+    try {
+      body = JSON.stringify({
+        from: 'PTU Student Conference <onboarding@resend.dev>', to: [to], reply_to: v('email'),
+        subject, html, attachments: file ? [{filename: fname, content: await readB64(file)}] : []
+      });
+    } catch (err) { body = null; }
+    const send = async () => {
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 60000);
+      try {
+        const r = await fetch(endpoint, {method: 'POST', body, headers: {'Content-Type': 'text/plain;charset=UTF-8'}, signal: ctl.signal});
+        return r.ok;
+      } catch (err) { return false; } finally { clearTimeout(tm); }
+    };
+    let ok = body ? await send() : false;
+    if (!ok && body) { setSt('busy', spin + 'Still sending, trying again…'); await new Promise(r => setTimeout(r, 1500)); ok = await send(); }
+    window.removeEventListener('beforeunload', leaveWarn);
+    if (ok) {
       setSt('ok', '✓ Delivered. Your details and file have reached the organizers. You can close this page.');
-      if (!done) show('ok', 'Thank you, your application ' + ref + ' has been delivered.');
+      return;
+    }
+    // Could not deliver: tell the applicant clearly and give two ways to finish.
+    const mail = 'mailto:info@pharmatechuni.uz?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(
+      'Dear Organizing Committee,\n\nThe website could not send my abstract, so I am sending it by e-mail. My abstract file is attached.\n\nReference: ' + ref + '\n'
+      + Object.entries(rec).filter(([k]) => !/^(reference|fileName)$/.test(k)).map(([k, val]) => k + ': ' + val).join('\n') + '\n');
+    setSt('err', '<b>Your application has not been sent yet.</b> The connection failed. '
+      + '<button type="button" class="btn af-finish">Try again</button><br>'
+      + 'If it still does not work, <a href="' + esc(mail) + '">send it by e-mail to info@pharmatechuni.uz</a> and attach your abstract file. Your reference number is ' + ref + '.');
+    const tb = st && st.querySelector('.af-finish');
+    if (tb) tb.onclick = async () => {
+      setSt('busy', spin + 'Sending your details and file…');
+      if (await send()) setSt('ok', '✓ Delivered. Your details and file have reached the organizers. You can close this page.');
+      else { setSt('err', '<b>Your application has not been sent yet.</b> Please <a href="' + esc(mail) + '">send it by e-mail to info@pharmatechuni.uz</a> and attach your abstract file. Your reference number is ' + ref + '.'); }
     };
-    // 3) the e-mail service showed its own page (a security check) instead. A check cannot be completed inside a
-    //    hidden frame, so send the same application again in this tab: the applicant completes the check there
-    //    and the service brings them straight back here, where "Delivered" is shown.
-    const problem = () => {
-      if (state === 'delivered' || state === 'problem') return; state = 'problem';
-      window.removeEventListener('beforeunload', leaveWarn);
-      if (/[?&]debug\b/.test(location.search)) { setSt('err', 'DEBUG: the e-mail service showed its own page (see the box below). Without ?debug=1 the page now continues there automatically. <button type="button" class="btn af-finish">Continue</button>'); const fb = st && st.querySelector('.af-finish'); if (fb) fb.onclick = go; return; }
-      setSt('busy', spin + 'One last step: the e-mail service may ask you to confirm you are not a robot. Taking you there now, then you come back here automatically…');
-      setTimeout(go, 1800);
-    };
-    const go = () => { frame.remove(); out.target = '_self'; out.submit(); };
-    frame.addEventListener('load', () => {
-      let href = '';
-      try { href = frame.contentWindow.location.href; } catch (err) { return problem(); }
-      if (href.indexOf('delivered=' + ref) > -1) delivered();
-    });
-    setTimeout(() => { if (state === 'sending' || state === 'sent') problem(); }, 120000);
-    if (/[?&]debug\b/.test(location.search)) { frame.hidden = false; frame.style.cssText = 'display:block;width:100%;height:520px;border:2px dashed #b20e12;margin-top:12px;background:#fff'; (done || f).appendChild(frame); }
-    out.submit();
   });
 });
 </script>
+
 
 
 
