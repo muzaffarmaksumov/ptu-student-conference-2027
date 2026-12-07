@@ -170,6 +170,10 @@ h1,h2,h3{letter-spacing:0!important}
 h1,h2,h3,h4,h5,h6,a,.formats b,.dates time,.af-sec,.af-drop-t b,.af-fname,.af-wait b,.pd-date{color:#111}
 .file .btn{color:#111!important}
 .btn.line,.btn.light,.btn.light:hover{color:#111;border-color:#111}
+.lead{max-width:none!important}
+.wrap.two:has(#welcome-h){display:block!important}
+.wrap.two:has(#welcome-h)>.box{margin-top:26px}
+.tracks{grid-template-columns:minmax(0,1fr)!important;gap:18px!important}
 @media (max-width:760px){.tracks{grid-template-columns:minmax(0,1fr)!important}}`;
 const RESP_CSS = `/* Keeps moved and resized items tidy on every screen size (Website Editor) */
 html,body{overflow-x:clip}
@@ -827,7 +831,7 @@ const BLOCKS_CSS = `/* Blocks added with the Website Editor */
 .af-msg.ok{display:block;background:#eaf6e4;color:#1d5a36}
 .af-msg.err{display:block;background:#fdecea;color:#8a1c14}
 @media (max-width:820px){.af-grid,.af-grid.two{grid-template-columns:minmax(0,1fr)}}`;
-const FORM_JS = `/* form-version: 14 (Cloudflare relay + Resend; one application per e-mail address and phone number) */
+const FORM_JS = `/* form-version: 15 (Cloudflare relay + Resend; one application per person; messages name the receiving address) */
 /* Abstract form: details + abstract file (.docx or .pdf) are sent together as ONE e-mail to the organizers
    (data-to = organizer e-mail, data-endpoint = the conference's sending address on Cloudflare), under a reference number.
    The applicant sees the reference number on the page at once and "Delivered" about a second later. */
@@ -879,7 +883,7 @@ document.querySelectorAll('form.af').forEach(f => {
   f.addEventListener('change', e => { if (e.target.checkValidity && e.target.checkValidity()) e.target.removeAttribute('aria-invalid'); });
 
   // One application per person: the sending address remembers e-mails and phone numbers that have applied.
-  const DUP_MSG = 'This e-mail address or phone number has already been used to apply. Each person can apply only once. To change something in your application, please write to h.khojiev@pharmatechuni.uz.';
+  const DUP_MSG = 'This e-mail address or phone number has already been used to apply. Each person can apply only once. To change something in your application, please write to ' + ((f.dataset.to || '').trim() || 'info@pharmatechuni.uz') + '.';
   let dup = false;
   const checkDup = async () => {
     const endpoint = (f.dataset.endpoint || '').trim();
