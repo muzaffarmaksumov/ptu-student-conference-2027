@@ -139,6 +139,38 @@ const EDIT_CSS = `html{scroll-behavior:auto!important}
 #ed-drop{position:absolute;z-index:2147483645;background:#2563eb;pointer-events:none;border-radius:2px;display:none;box-shadow:0 0 0 2px rgba(37,99,235,.25)}
 body.ed-dragging,body.ed-dragging *{cursor:grabbing!important;user-select:none!important}
 .af-drop input{pointer-events:none!important}`;
+const CLASSIC_CSS = `/* Classic plain look: Times New Roman, no boxed cards (Website Editor) */
+body,h1,h2,h3,h4,h5,h6,p,li,dt,dd,a,span,b,strong,em,small,label,button,input,select,textarea,time,.btn,.nav a,.badge,blockquote,figcaption,td,th{font-family:"Times New Roman",Times,"Liberation Serif",serif!important}
+body{font-size:18px;line-height:1.55}
+h1,h2,h3{letter-spacing:0!important}
+.box{border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important}
+.tracks{gap:26px 44px!important;margin:22px 0 36px!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.track{border-top:0!important}
+.track h3{margin:0 0 4px;font-size:21px}
+.track p{font-size:17px!important;color:var(--ink)!important}
+.formats{display:block!important;margin:8px 0 0!important;padding-left:1.2em}
+.formats>div{display:list-item;list-style:disc;margin:0 0 6px}
+.formats b{display:inline!important;font-size:inherit!important;color:var(--ink)!important}
+.formats b::after{content:": "}
+.formats span{color:var(--ink)!important}
+.steps{display:block!important;list-style:decimal!important;padding-left:1.3em!important;margin:10px 0 34px!important}
+.steps li{border:0!important;background:none!important;padding:4px 0!important;border-radius:0!important}
+.steps li::before{display:none!important;content:none!important}
+.steps li h3{display:inline;font-size:inherit;margin:0}
+.steps li h3::after{content:". "}
+.steps li p{display:inline;color:var(--ink)!important}
+.list{list-style:disc!important;padding-left:1.2em!important}
+.list li{border:0!important;padding:3px 0!important}
+.list li::before{display:none!important;content:none!important}
+.side{gap:30px!important}
+.file{border:0!important;padding:6px 0!important;gap:10px!important}
+.file .badge{display:none!important}
+.file .t span{color:var(--soft)}
+.file .btn{min-height:0!important;padding:0!important;border:0!important;background:none!important;color:var(--green)!important;text-decoration:underline;font-weight:700}
+h1,h2,h3,h4,h5,h6,a,.formats b,.dates time,.af-sec,.af-drop-t b,.af-fname,.af-wait b,.pd-date{color:#111}
+.file .btn{color:#111!important}
+.btn.line,.btn.light,.btn.light:hover{color:#111;border-color:#111}
+@media (max-width:760px){.tracks{grid-template-columns:minmax(0,1fr)!important}}`;
 const RESP_CSS = `/* Keeps moved and resized items tidy on every screen size (Website Editor) */
 html,body{overflow-x:clip}
 img,video,iframe,table{max-width:100%}
@@ -453,15 +485,15 @@ const ACTIONS = {
 
 /* ---------------- images ---------------- */
 function readFile(file) { return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); }); }
-async function imageToDataUrl(file, maxDim = 1600, force = false) {
+async function imageToDataUrl(file, maxDim = 1600, force = false, q = 0.86, keepBelow = 250000) {
   const raw = await readFile(file);
-  if (/svg|gif/.test(file.type) || (!force && file.size < 250000)) return raw;
+  if (/svg|gif/.test(file.type) || (!force && file.size < keepBelow)) return raw;
   const img = new Image(); img.src = raw; await img.decode();
   const k = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
   const cv = document.createElement('canvas');
   cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
   cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-  const out = cv.toDataURL('image/webp', 0.86);
+  const out = cv.toDataURL('image/webp', q);
   return out.length < raw.length ? out : raw;
 }
 let imgTarget = null;
@@ -480,8 +512,11 @@ $('#fileImg').addEventListener('change', async e => {
       structural(() => { if (!l) { l = S.src.createElement('link'); l.rel = 'icon'; S.src.head.appendChild(l); } l.href = url; });
       toast('Tab icon replaced.'); return;
     }
+    // The banner photo is the first thing people see: keep it sharp (up to 3200 px, light compression).
+    const isBanner = !!(srcEl(eid) && srcEl(eid).closest('.banner'));
+    const hq = f => isBanner ? imageToDataUrl(f, 3200, false, 0.93, 1500000) : imageToDataUrl(f);
     if (kind === 'swap' || kind === 'insert') {
-      const url = await imageToDataUrl(file);
+      const url = await hq(file);
       const s = srcEl(eid); if (!s) return;
       structural(() => {
         const im = S.src.createElement('img'); im.setAttribute('src', url); im.setAttribute('alt', '');
@@ -497,7 +532,7 @@ $('#fileImg').addEventListener('change', async e => {
       });
       toast('Photo added. Press Publish to put it on the live site.'); return;
     }
-    const url = await imageToDataUrl(file);
+    const url = await hq(file);
     const tmp = new Image(); tmp.src = url; await tmp.decode();
     const s = srcEl(eid);
     const w = +s.getAttribute('width');
@@ -792,7 +827,7 @@ const BLOCKS_CSS = `/* Blocks added with the Website Editor */
 .af-msg.ok{display:block;background:#eaf6e4;color:#1d5a36}
 .af-msg.err{display:block;background:#fdecea;color:#8a1c14}
 @media (max-width:820px){.af-grid,.af-grid.two{grid-template-columns:minmax(0,1fr)}}`;
-const FORM_JS = `/* form-version: 13 (sends through the conference's own Cloudflare relay + Resend; FormSubmit removed) */
+const FORM_JS = `/* form-version: 14 (Cloudflare relay + Resend; one application per e-mail address and phone number) */
 /* Abstract form: details + abstract file (.docx or .pdf) are sent together as ONE e-mail to the organizers
    (data-to = organizer e-mail, data-endpoint = the conference's sending address on Cloudflare), under a reference number.
    The applicant sees the reference number on the page at once and "Delivered" about a second later. */
@@ -843,6 +878,26 @@ document.querySelectorAll('form.af').forEach(f => {
   f.addEventListener('input', e => { if (e.target.checkValidity && e.target.checkValidity()) e.target.removeAttribute('aria-invalid'); });
   f.addEventListener('change', e => { if (e.target.checkValidity && e.target.checkValidity()) e.target.removeAttribute('aria-invalid'); });
 
+  // One application per person: the sending address remembers e-mails and phone numbers that have applied.
+  const DUP_MSG = 'This e-mail address or phone number has already been used to apply. Each person can apply only once. To change something in your application, please write to h.khojiev@pharmatechuni.uz.';
+  let dup = false;
+  const checkDup = async () => {
+    const endpoint = (f.dataset.endpoint || '').trim();
+    const em = ((f.elements.email || {}).value || '').trim(), ph = ((f.elements.phone || {}).value || '').trim();
+    if (!/^https:\\/\\//.test(endpoint) || (!/@.+\\./.test(em) && ph.replace(/\\D/g, '').length < 7)) return;
+    try {
+      const r = await fetch(endpoint + '?check=1&email=' + encodeURIComponent(em) + '&phone=' + encodeURIComponent(ph));
+      const j = await r.json();
+      dup = !!j.used;
+      setTimeout(() => ['email', 'phone'].forEach(n => { const el = f.elements[n]; if (el) { if (dup) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid'); } }), 0);
+      // Say it right under the e-mail field, where the applicant is looking.
+      const emEl = f.elements.email; let note = f.querySelector('.af-dupnote');
+      if (dup && emEl && !note) { note = document.createElement('p'); note.className = 'af-dupnote'; note.setAttribute('role', 'alert'); note.style.cssText = 'grid-column:1/-1;margin:6px 0 0;padding:10px 12px;border-radius:4px;background:#fbecea;color:#8a1c14;font-size:15px'; (emEl.closest('.af-grid') || emEl.parentElement).after(note); }
+      if (note) { note.textContent = dup ? DUP_MSG : ''; note.hidden = !dup; }
+      if (dup) show('err', DUP_MSG); else if (msg.textContent === DUP_MSG) show('', '');
+    } catch (err) { /* no answer: the check happens again when sending */ }
+  };
+  ['email', 'phone'].forEach(n => { const el = f.elements[n]; if (el) el.addEventListener('change', checkDup); });
   const esc = t => String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
   const readB64 = file => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(r.error); r.readAsDataURL(file); });
   f.addEventListener('submit', async e => {
@@ -861,6 +916,7 @@ document.querySelectorAll('form.af').forEach(f => {
     }
     if (!/^https:\\/\\//.test(endpoint) || !/@/.test(to)) return show('err', 'Submission is not open yet. Please try again later or write to info@pharmatechuni.uz.');
     if (f.elements._honey && f.elements._honey.value) return;
+    if (dup) { show('err', DUP_MSG); (f.elements.email || f).focus(); return; }
     const v = n => ((f.elements[n] || {}).value || '').trim();
     const ref = 'PTU27-' + (Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 4)).toUpperCase();
     const surname = v('lastName').normalize('NFD').replace(/[^\\w-]/g, '') || 'Surname';
@@ -908,12 +964,20 @@ document.querySelectorAll('form.af').forEach(f => {
     const send = async () => {
       const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 60000);
       try {
-        const r = await fetch(endpoint, {method: 'POST', body, headers: {'Content-Type': 'text/plain;charset=UTF-8'}, signal: ctl.signal});
-        return r.ok;
+        const r = await fetch(endpoint + '?email=' + encodeURIComponent(v('email')) + '&phone=' + encodeURIComponent(v('phone')) + '&ref=' + ref, {method: 'POST', body, headers: {'Content-Type': 'text/plain;charset=UTF-8'}, signal: ctl.signal});
+        return r.status === 409 ? 'dup' : r.ok;
       } catch (err) { return false; } finally { clearTimeout(tm); }
     };
     let ok = body ? await send() : false;
-    if (!ok && body) { setSt('busy', spin + 'Still sending, trying again…'); await new Promise(r => setTimeout(r, 1500)); ok = await send(); }
+    if (ok === 'dup') {
+      // Already applied: nothing was sent. Show the form again with the reason.
+      window.removeEventListener('beforeunload', leaveWarn);
+      dup = true;
+      if (done) done.hidden = true; wrap.hidden = false;
+      show('err', DUP_MSG); msg.scrollIntoView({block: 'center'});
+      return;
+    }
+    if (!ok && body) { setSt('busy', spin + 'Still sending, trying again…'); await new Promise(r => setTimeout(r, 1500)); ok = await send(); if (ok === 'dup') ok = true; /* the first try did arrive */ }
     window.removeEventListener('beforeunload', leaveWarn);
     if (ok) {
       setSt('ok', '✓ Delivered. Your details and file have reached the organizers. You can close this page.');
@@ -1010,6 +1074,7 @@ async function upgradeBlocks() {
       if (mail && !fm.getAttribute('data-to')) fm.setAttribute('data-to', mail);
       if (ep) { fm.setAttribute('data-endpoint', ''); changed = true; } } });
   { const st = S.src.getElementById('resp-css'); if (!st || st.textContent !== RESP_CSS) { ensureStyle('resp-css', RESP_CSS); changed = true; } }
+  { const st = S.src.getElementById('classic-css'); if (!st || st.textContent !== CLASSIC_CSS) { ensureStyle('classic-css', CLASSIC_CSS); changed = true; } }
   if (changed) { commit(); render(); }
   const fixed = await fixOldLayouts();
   if (changed || fixed) toast('Updated the page to the newest version of its blocks' + (fixed ? ' and made the moved or resized items fit every screen size' : '') + '. Press Publish to put it live.', 6000);
