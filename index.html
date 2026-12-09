@@ -325,6 +325,19 @@ h3,.track h3,.steps li h3,.af-done h3,.pd-date{font-size:21px}
 .af-done .af-ref,.af-wait b{font-size:21px}
 .file .btn,.btn{font-size:16px}
 </style>
+<style id="layout-fix">
+/* Track grid: 2 x 2 on wide screens, 1 column on phones; equal gaps */
+.tracks{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:32px 48px!important;margin:28px 0 40px!important;align-items:start}
+.track h3{margin:0 0 6px}
+.track p{margin:0}
+@media (max-width:760px){.tracks{grid-template-columns:minmax(0,1fr)!important;gap:24px!important}}
+.dates{max-width:none!important}
+.af,.af-done{max-width:none!important;width:100%}
+.cgrid a{text-decoration:none!important}
+.cgrid a:hover{text-decoration:underline!important}
+.formwrap{grid-template-columns:minmax(0,1fr)!important}
+.formwrap>.side{display:none!important}
+</style>
 </head>
 <body>
 
@@ -353,22 +366,18 @@ h3,.track h3,.steps li h3,.af-done h3,.pd-date{font-size:21px}
     </div></div></section>
 
 
-<section class="intro" id="about" aria-labelledby="intro-h" style="width: 100%; max-width: 100%; margin-left: auto; margin-right: auto; padding-top: 0px; padding-bottom: 0px;" data-sized="">
-  
-</section>
-
 <section class="band" aria-labelledby="welcome-h">
   <div class="wrap two">
     <div>
       <h2 id="welcome-h">Welcome to Tashkent</h2>
       <p>We are pleased to welcome you to Tashkent, Uzbekistan, for a scientific conference dedicated to exploring the evolving landscape of pharmaceutical sciences, industrial innovation, biomedical research and sustainable healthcare.</p>
       <p>The conference brings together four directions (pharmaceutical sciences, life sciences, business management and data science) to explore how ideas move from the laboratory and the dataset to products and organisations that serve society.</p>
-      <p>Through scientific presentations, interdisciplinary discussions and networking, we hope to foster collaboration between academia and industry while promoting research excellence, innovation and sustainable solutions for better health.<br>The conference language is English.</p>
+      <p>Through scientific presentations, interdisciplinary discussions and networking, we hope to foster collaboration between academia and industry while promoting research excellence, innovation and sustainable solutions for better health.</p><p>The conference language is English.</p>
       
       <p><strong>We look forward to welcoming you to Tashkent.</strong></p>
     </div>
     <div class="box">
-      <h3 style="min-height: 39px; padding-top: 0px; padding-bottom: 0px;" data-sized="">Why take part</h3>
+      <h3>Why take part</h3>
       <ul class="list">
         <li>Free participation for presenters and attendees</li>
         <li>Certificate of participation for every presenter</li>
@@ -380,18 +389,18 @@ h3,.track h3,.steps li h3,.af-done h3,.pd-date{font-size:21px}
   </div>
 </section>
 
-<section class="band tint" id="call" aria-labelledby="call-h" style="padding-top: 0px; padding-bottom: 0px;" data-sized="">
+<section class="band tint" id="call" aria-labelledby="call-h">
   <div class="wrap">
-    <h2 id="call-h" style="position: relative; left: 0.37%; top: 24px; z-index: 5;" data-moved="">Call for Papers</h2>
-    <p class="lead" style="position: relative; left: 0.09%; top: 23px; z-index: 5;" data-moved="">Theme: NextGen Science &amp; Innovation. Submit your work to one of four tracks.</p>
-    <div class="tracks" style="width: 100%; max-width: none; position: relative; left: 0.18%; top: 9px; z-index: 5; padding-top: 0px; padding-bottom: 0px;" data-sized="" data-moved="">
-      <div class="box track"><h3>Pharmaceutical Sciences</h3><p style="width: 100%; max-width: none;" data-sized="">Drug discovery and development, pharmaceutical technology and formulation, quality control and GMP, pharmacology, pharmacy practice, regulatory affairs, cosmetic science.</p></div>
-      <div class="box track" style="position: relative; left: -53.11%; top: 423px; z-index: 5;" data-moved=""><h3 style="position: relative; left: 53.11%; top: -370px; z-index: 5;" data-moved="">Life Sciences</h3><p style="position: relative; left: 53.3%; top: -364px; z-index: 5;" data-moved="">Biotechnology, molecular and cell biology, microbiology, biochemistry, genetics, food and environmental biotechnology.</p></div>
-      <div class="box track" style="position: relative; left: -0.18%; top: -9px; z-index: 5;" data-moved=""><h3 style="position: relative; left: -0.09%; top: -81px; z-index: 5;" data-moved="">Business Management</h3><p style="width: 100%; max-width: none; position: relative; left: 0.18%; top: -77px; z-index: 5;" data-sized="" data-moved="">Strategy, leadership and HR, marketing, entrepreneurship, finance and accounting, operations and supply chains, sustainability and CSR, international business.</p></div>
-      <div class="box track" style="position: relative; left: -56.23%; top: 409px; z-index: 5;" data-moved=""><h3 style="position: relative; left: 56.14%; top: -426px; z-index: 5;" data-moved="">Data Science</h3><p style="position: relative; left: 56.32%; top: -416px; z-index: 5;" data-moved="">Machine learning and AI applications, business analytics, data visualisation, bioinformatics and scientific data, data ethics and privacy.</p></div>
+    <h2 id="call-h">Call for Papers</h2>
+    <p class="lead">Theme: NextGen Science &amp; Innovation. Submit your work to one of four tracks.</p>
+    <div class="tracks">
+      <div class="box track"><h3>Pharmaceutical Sciences</h3><p>Drug discovery and development, pharmaceutical technology and formulation, quality control and GMP, pharmacology, pharmacy practice, regulatory affairs, cosmetic science.</p></div>
+      <div class="box track"><h3>Life Sciences</h3><p>Biotechnology, molecular and cell biology, microbiology, biochemistry, genetics, food and environmental biotechnology.</p></div>
+      <div class="box track"><h3>Business Management</h3><p>Strategy, leadership and HR, marketing, entrepreneurship, finance and accounting, operations and supply chains, sustainability and CSR, international business.</p></div>
+      <div class="box track"><h3>Data Science</h3><p>Machine learning and AI applications, business analytics, data visualisation, bioinformatics and scientific data, data ethics and privacy.</p></div>
     </div>
-    <h3 style="position: relative; left: 0%; top: -24px; z-index: 5;" data-moved="">Presentation formats</h3>
-    <div class="formats" style="position: relative; left: 0%; top: -10px; z-index: 5;" data-moved="">
+    <h3>Presentation formats</h3>
+    <div class="formats">
       <div class="box"><b>Oral presentation</b><span>10 minutes plus 5 minutes of questions</span></div>
       <div class="box"><b>Poster presentation</b><span>Printed A3 poster at the poster session</span></div>
       <div class="box"><b>Online presentation</b><span>Live via video link, for participants who cannot travel</span></div>
@@ -399,17 +408,17 @@ h3,.track h3,.steps li h3,.af-done h3,.pd-date{font-size:21px}
   </div>
 </section>
 
-<section class="band" id="dates" aria-labelledby="dates-h" style="padding-top: 0px; padding-bottom: 0px;" data-sized="">
+<section class="band" id="dates" aria-labelledby="dates-h">
   <div class="wrap">
-    <h2 id="dates-h" style="padding-top: 0px; padding-bottom: 0px;" data-sized="">Key Dates</h2>
+    <h2 id="dates-h">Key Dates</h2>
     <ol class="dates">
-      <li style="padding-top: 0px; padding-bottom: 0px;" data-sized=""><time datetime="2026-12-02">2 December 2026</time><span>Call for abstracts opens</span></li>
-      <li class="key" style="padding-top: 0px; padding-bottom: 0px;" data-sized=""><time datetime="2027-02-15">15 February 2027</time><span><strong>Abstract submission deadline</strong></span></li>
-      <li style="padding-top: 0px; padding-bottom: 0px;" data-sized=""><time datetime="2027-03-10">10 March 2027</time><span>Notification of acceptance</span></li>
-      <li style="padding-top: 0px; padding-bottom: 0px;" data-sized=""><time datetime="2027-03-25">25 March 2027</time><span>Revised abstracts due</span></li>
-      <li style="padding-top: 0px; padding-bottom: 0px;" data-sized=""><time datetime="2027-04-05">5 April 2027</time><span>Registration closes</span></li>
-      <li style="padding-top: 0px; padding-bottom: 0px;" data-sized=""><time datetime="2027-04-15">15 April 2027</time><span>Slides and posters due</span></li>
-      <li class="conf" style="padding-top: 0px; padding-bottom: 0px;" data-sized=""><time datetime="2027-04-23">23–24 April 2027</time><span style="min-height: 73px; padding-top: 0px; padding-bottom: 0px;" data-sized="">Conference at the Pharmaceutical Technical University, Tashkent</span></li>
+      <li><time datetime="2026-12-02">2 December 2026</time><span>Call for abstracts opens</span></li>
+      <li class="key"><time datetime="2027-02-15">15 February 2027</time><span><strong>Abstract submission deadline</strong></span></li>
+      <li><time datetime="2027-03-10">10 March 2027</time><span>Notification of acceptance</span></li>
+      <li><time datetime="2027-03-25">25 March 2027</time><span>Revised abstracts due</span></li>
+      <li><time datetime="2027-04-05">5 April 2027</time><span>Registration closes</span></li>
+      <li><time datetime="2027-04-15">15 April 2027</time><span>Slides and posters due</span></li>
+      <li class="conf"><time datetime="2027-04-23">23–24 April 2027</time><span>Conference at the Pharmaceutical Technical University, Tashkent</span></li>
     </ol>
   </div>
 </section>
