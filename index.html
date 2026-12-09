@@ -468,7 +468,7 @@ h1,h2,h3,.pd-date{font-family:"Source Serif 4",Georgia,"Times New Roman",serif!i
     <div class="after">
       <div class="box"><h3>Review and acceptance</h3><p>The Scientific Programme Committee reviews all abstracts. Presenting authors are notified by e-mail by 10 March 2027.</p></div>
       <div class="box"><h3>Registration</h3><p>Presenting authors of accepted abstracts must register by <strong class="hot">5 April 2027</strong>. Abstracts without a registered presenter are withdrawn. Participation is free.</p></div>
-      <div class="box"><h3>Withdrawing an abstract</h3><p>Please write to isu2027@pharmatechuni.uz.</p></div>
+      <div class="box"><h3>Withdrawing an abstract</h3><p>Please write to <a href="mailto:isu2027@pharmatechuni.uz">isu2027@pharmatechuni.uz</a>.</p></div>
     </div>
   </div>
 </section>
@@ -536,7 +536,7 @@ h1,h2,h3,.pd-date{font-family:"Source Serif 4",Georgia,"Times New Roman",serif!i
         </div>
         <div class="box">
           <h3 hidden="">Need help?</h3>
-          <p class="small" style="margin:0" hidden="">If something does not work, write to <a href="mailto:info@pharmatechuni.uz">info@pharmatechuni.uz</a> and mention your name and abstract title.</p>
+          <p class="small" style="margin:0" hidden="">If something does not work, write to <a href="mailto:isu2027@pharmatechuni.uz">isu2027@pharmatechuni.uz</a> and mention your name and abstract title.</p>
         </div>
       </aside>
     </div>
@@ -582,7 +582,7 @@ h1,h2,h3,.pd-date{font-family:"Source Serif 4",Georgia,"Times New Roman",serif!i
 <section class="band" id="sponsorship" aria-labelledby="spon-h" hidden="">
   <div class="wrap">
     <h2 id="spon-h">Sponsorship</h2>
-    <p>This conference is made possible by companies and organisations. To become a sponsor, funder or exhibitor, please write to <a href="mailto:info@pharmatechuni.uz">info@pharmatechuni.uz</a> or contact a member of the <a href="#team">Organising Team</a>.</p>
+    <p>This conference is made possible by companies and organisations. To become a sponsor, funder or exhibitor, please write to <a href="mailto:isu2027@pharmatechuni.uz">isu2027@pharmatechuni.uz</a> or contact a member of the <a href="#team">Organising Team</a>.</p>
   </div>
 </section>
 
@@ -591,7 +591,7 @@ h1,h2,h3,.pd-date{font-family:"Source Serif 4",Georgia,"Times New Roman",serif!i
     <h2 id="contact-h">Contact</h2>
     <p class="lead">Questions or suggestions? Write to the conference heads, or contact a member of the organising team.</p>
     <div class="cgrid">
-      <div class="box"><b>E-mail</b>isu2027@pharmatechuni.uz</div>
+      <div class="box"><b>E-mail</b><a href="mailto:isu2027@pharmatechuni.uz">isu2027@pharmatechuni.uz</a></div>
       <div class="box"><b>Phone</b><a href="tel:+998559000500">+998 55 900 05 00</a></div>
       <div class="box"><b>Address</b><span style="font-size:18px;font-weight:400">4P21, Halqa Yo‘li (Tashkent Ring Road), Yangihayot District, Tashkent</span></div>
     </div>
@@ -602,7 +602,7 @@ h1,h2,h3,.pd-date{font-family:"Source Serif 4",Georgia,"Times New Roman",serif!i
 <footer>
   <div class="wrap">
     <span>2nd International Student Conference 2027 · Pharmaceutical Technical University, Tashkent</span>
-    <span>© 2026 Conference Organising Committee isu2027@pharmatechuni.uz</span>
+    <span>© 2026 Conference Organising Committee <a href="mailto:isu2027@pharmatechuni.uz">isu2027@pharmatechuni.uz</a></span>
   </div>
 </footer>
 
@@ -667,7 +667,7 @@ document.querySelectorAll('form.af').forEach(f => {
   // Deadline passed: close the form automatically.
   const dl = Date.parse(f.dataset.deadline || '');
   if (dl && Date.now() > dl) {
-    f.innerHTML = '<div class="af-sec">Submission is closed</div><p>The abstract deadline has passed. For questions, please write to <a href="mailto:info@pharmatechuni.uz">info@pharmatechuni.uz</a>.</p>';
+    f.innerHTML = '<div class="af-sec">Submission is closed</div><p>The abstract deadline has passed. For questions, please write to <a href="mailto:isu2027@pharmatechuni.uz">isu2027@pharmatechuni.uz</a>.</p>';
     return;
   }
 
@@ -698,7 +698,7 @@ document.querySelectorAll('form.af').forEach(f => {
   f.addEventListener('change', e => { if (e.target.checkValidity && e.target.checkValidity()) e.target.removeAttribute('aria-invalid'); });
 
   // One application per person: the sending address remembers e-mails and phone numbers that have applied.
-  const DUP_MSG = 'This e-mail address or phone number has already been used to apply. Each person can apply only once. To change something in your application, please write to ' + ((f.dataset.to || '').trim() || 'info@pharmatechuni.uz') + '.';
+  const DUP_MSG = 'This e-mail address or phone number has already been used to apply. Each person can apply only once. To change something in your application, please write to ' + 'isu2027@pharmatechuni.uz' + '.';
   let dup = false;
   const checkDup = async () => {
     const endpoint = (f.dataset.endpoint || '').trim();
@@ -733,7 +733,7 @@ document.querySelectorAll('form.af').forEach(f => {
       first.focus();
       return;
     }
-    if (!/^https:\/\//.test(endpoint) || !/@/.test(to)) return show('err', 'Submission is not open yet. Please try again later or write to info@pharmatechuni.uz.');
+    if (!/^https:\/\//.test(endpoint) || !/@/.test(to)) return show('err', 'Submission is not open yet. Please try again later or write to isu2027@pharmatechuni.uz.');
     if (f.elements._honey && f.elements._honey.value) return;
     if (dup) { show('err', DUP_MSG); (f.elements.email || f).focus(); return; }
     const v = n => ((f.elements[n] || {}).value || '').trim();
@@ -803,17 +803,17 @@ document.querySelectorAll('form.af').forEach(f => {
       return;
     }
     // Could not deliver: tell the applicant clearly and give two ways to finish.
-    const mail = 'mailto:info@pharmatechuni.uz?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(
+    const mail = 'mailto:isu2027@pharmatechuni.uz?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(
       'Dear Organising Committee,\n\nThe website could not send my abstract, so I am sending it by e-mail. My abstract file is attached.\n\nReference: ' + ref + '\n'
       + Object.entries(rec).filter(([k]) => !/^(reference|fileName)$/.test(k)).map(([k, val]) => k + ': ' + val).join('\n') + '\n');
     setSt('err', '<b>Your application has not been sent yet.</b> The connection failed. '
       + '<button type="button" class="btn af-finish">Try again</button><br>'
-      + 'If it still does not work, <a href="' + esc(mail) + '">send it by e-mail to info@pharmatechuni.uz</a> and attach your abstract file. Your reference number is ' + ref + '.');
+      + 'If it still does not work, <a href="' + esc(mail) + '">send it by e-mail to isu2027@pharmatechuni.uz</a> and attach your abstract file. Your reference number is ' + ref + '.');
     const tb = st && st.querySelector('.af-finish');
     if (tb) tb.onclick = async () => {
       setSt('busy', spin + 'Sending your details and file…');
       if (await send()) setSt('ok', '✓ Delivered. Your details and file have reached the organisers. You can close this page.');
-      else { setSt('err', '<b>Your application has not been sent yet.</b> Please <a href="' + esc(mail) + '">send it by e-mail to info@pharmatechuni.uz</a> and attach your abstract file. Your reference number is ' + ref + '.'); }
+      else { setSt('err', '<b>Your application has not been sent yet.</b> Please <a href="' + esc(mail) + '">send it by e-mail to isu2027@pharmatechuni.uz</a> and attach your abstract file. Your reference number is ' + ref + '.'); }
     };
   });
 });
